@@ -1,0 +1,2729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>EcoWatch AI</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.globe.min.js"></script>
+<style>
+.hist-widget {
+  background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(0,217,255,0.1);
+  border-radius: 20px;
+  padding: 22px 26px;
+  margin-top: 24px;
+  grid-column: 1 / -1;
+}
+.hist-widget-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 16px;
+}
+.hist-widget-header h3 {
+  font-size: 14px; font-weight: 700;
+  color: rgba(255,255,255,0.65);
+  display: flex; align-items: center; gap: 8px;
+  margin: 0;
+}
+.hist-widget-header a {
+  padding: 6px 14px; border-radius: 8px;
+  background: rgba(0,217,255,0.08);
+  border: 1px solid rgba(0,217,255,0.2);
+  color: #00d9ff; font-size: 12px; font-weight: 600;
+  text-decoration: none; transition: background 0.2s;
+}
+.hist-widget-header a:hover { background: rgba(0,217,255,0.15); }
+.hist-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+@media (max-width: 600px) { .hist-mini-grid { grid-template-columns: repeat(2, 1fr); } }
+.hist-mini-card {
+  background: rgba(0,217,255,0.03);
+  border: 1px solid rgba(0,217,255,0.09);
+  border-radius: 12px;
+  padding: 12px 14px;
+  text-align: center;
+}
+.hist-mini-card .hm-icon { font-size: 18px; margin-bottom: 4px; }
+.hist-mini-card .hm-val  { font-size: 20px; font-weight: 800; color: #00d9ff; }
+.hist-mini-card .hm-lbl  { font-size: 10px; color: rgba(255,255,255,0.3); font-weight: 600; text-transform: uppercase; margin-top: 3px; }
+
+/* ── AQI DIAL GAUGE ─────────────────────────────────── */
+.aqi-gauge-wrap {
+  display: flex; flex-direction: column; align-items: center;
+  margin: 8px 0 18px;
+}
+.aqi-gauge-svg { width: 200px; height: 110px; overflow: visible; }
+.gauge-track { fill: none; stroke: rgba(255,255,255,0.07); stroke-width: 14; stroke-linecap: round; }
+.gauge-fill  { fill: none; stroke-width: 14; stroke-linecap: round;
+               transition: stroke-dashoffset 1.4s cubic-bezier(.4,0,.2,1), stroke 0.6s; }
+.gauge-needle { transform-origin: 100px 100px; transition: transform 1.4s cubic-bezier(.4,0,.2,1); }
+.gauge-center-val { font-size: 34px; font-weight: 800; text-anchor: middle; dominant-baseline: auto; }
+.gauge-center-lbl { font-size: 10px; font-weight: 600; text-anchor: middle; fill: rgba(255,255,255,0.4);
+                    letter-spacing: 1.5px; text-transform: uppercase; }
+.gauge-scale-lbl  { font-size: 9px; fill: rgba(255,255,255,0.3); font-weight: 600; }
+
+/* ── STAGGERED CARD ANIMATIONS ───────────────────────── */
+@keyframes cardRise {
+  from { opacity: 0; transform: translateY(28px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.report-card, .chart-card, .hist-widget {
+  animation: cardRise 0.55s ease both;
+}
+.report-grid > *:nth-child(1)  { animation-delay: 0.05s; }
+.report-grid > *:nth-child(2)  { animation-delay: 0.13s; }
+.report-grid > *:nth-child(3)  { animation-delay: 0.21s; }
+.report-grid > *:nth-child(4)  { animation-delay: 0.29s; }
+.report-grid > *:nth-child(5)  { animation-delay: 0.37s; }
+.report-grid > *:nth-child(6)  { animation-delay: 0.45s; }
+.report-grid > *:nth-child(7)  { animation-delay: 0.53s; }
+.report-grid > *:nth-child(8)  { animation-delay: 0.61s; }
+.report-grid > *:nth-child(9)  { animation-delay: 0.69s; }
+.report-grid > *:nth-child(10) { animation-delay: 0.77s; }
+
+/* ── BREATHING EXERCISE MODE ─────────────────────────── */
+.breathe-widget {
+  grid-column: 1 / -1;
+  background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(139,92,246,0.25);
+  border-radius: 20px;
+  padding: 26px 28px;
+  margin-top: 4px;
+  position: relative;
+  overflow: hidden;
+}
+.breathe-widget::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 0%, rgba(139,92,246,0.07) 0%, transparent 70%);
+  pointer-events: none;
+}
+.breathe-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 6px; flex-wrap: wrap; gap: 10px;
+}
+.breathe-header h3 {
+  margin: 0; font-size: 15px; font-weight: 700;
+  color: rgba(255,255,255,0.85);
+  display: flex; align-items: center; gap: 9px;
+}
+.breathe-subtitle {
+  font-size: 12.5px; color: rgba(255,255,255,0.38);
+  margin: 0 0 22px; line-height: 1.5;
+}
+/* collapsed / expanded toggle */
+.breathe-toggle-btn {
+  background: rgba(139,92,246,0.12);
+  border: 1px solid rgba(139,92,246,0.35);
+  color: #a78bfa; font-size: 12px; font-weight: 700;
+  border-radius: 8px; padding: 6px 16px; cursor: pointer;
+  transition: background 0.2s;
+}
+.breathe-toggle-btn:hover { background: rgba(139,92,246,0.22); }
+
+.breathe-body { display: none; }
+.breathe-body.active { display: block; }
+
+/* phase controls row */
+.breathe-controls {
+  display: flex; align-items: center; gap: 14px;
+  margin-bottom: 24px; flex-wrap: wrap;
+}
+.breathe-preset-btn {
+  padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+  border: 1px solid rgba(139,92,246,0.3); background: rgba(139,92,246,0.08); color: #c4b5fd;
+  transition: background 0.18s;
+}
+.breathe-preset-btn.active,
+.breathe-preset-btn:hover { background: rgba(139,92,246,0.22); border-color: rgba(139,92,246,0.55); }
+.breathe-sessions-label {
+  margin-left: auto; font-size: 12px; color: rgba(255,255,255,0.35); font-weight: 600;
+}
+
+/* animation arena */
+.breathe-arena {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 24px; padding: 10px 0 20px;
+}
+.breathe-ring-wrap {
+  position: relative; width: 200px; height: 200px;
+  display: flex; align-items: center; justify-content: center;
+}
+/* outer glow ring (SVG) */
+.breathe-ring-wrap svg { position: absolute; inset: 0; }
+/* inner animated circle */
+.breathe-circle {
+  width: 110px; height: 110px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(167,139,250,0.55), rgba(109,40,217,0.35));
+  box-shadow: 0 0 0 0 rgba(139,92,246,0.45);
+  transition: transform 0s linear, box-shadow 0s linear;
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; position: relative; z-index: 2;
+}
+.breathe-circle .bc-phase {
+  font-size: 13px; font-weight: 700; color: #e9d5ff; letter-spacing: 0.5px;
+}
+.breathe-circle .bc-count {
+  font-size: 36px; font-weight: 800; color: #fff; line-height: 1;
+  margin-top: 2px;
+}
+
+/* progress arc */
+.breathe-arc-track { fill: none; stroke: rgba(139,92,246,0.12); stroke-width: 6; }
+.breathe-arc-fill  {
+  fill: none; stroke: #a78bfa; stroke-width: 6; stroke-linecap: round;
+  transform: rotate(-90deg); transform-origin: 50% 50%;
+  transition: stroke-dashoffset 1s linear, stroke 0.4s;
+}
+
+/* phase label + total timer */
+.breathe-info { text-align: center; }
+.breathe-phase-name {
+  font-size: 18px; font-weight: 800; color: #c4b5fd; letter-spacing: 0.5px;
+  min-height: 28px;
+}
+.breathe-total-timer {
+  font-size: 12px; color: rgba(255,255,255,0.35); margin-top: 4px; font-weight: 600;
+}
+
+/* start/stop button */
+.breathe-action-btn {
+  padding: 11px 36px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer;
+  border: none;
+  background: linear-gradient(135deg, #7c3aed, #6d28d9);
+  color: #fff;
+  box-shadow: 0 4px 18px rgba(109,40,217,0.45);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.breathe-action-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 22px rgba(109,40,217,0.55); }
+.breathe-action-btn.running {
+  background: rgba(139,92,246,0.15);
+  border: 1px solid rgba(139,92,246,0.4); color: #c4b5fd;
+  box-shadow: none;
+}
+.breathe-btn-row {
+  display: flex; gap: 10px; align-items: center; justify-content: center;
+}
+.breathe-restart-btn {
+  padding: 11px 20px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.45);
+  transition: background 0.18s, color 0.18s, border-color 0.18s;
+  display: none;
+}
+.breathe-restart-btn:hover {
+  background: rgba(239,68,68,0.12);
+  border-color: rgba(239,68,68,0.35);
+  color: #f87171;
+}
+.breathe-restart-btn.visible { display: block; }
+
+/* session log dots */
+.breathe-session-dots { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; }
+.breathe-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: rgba(139,92,246,0.25); border: 1.5px solid rgba(139,92,246,0.4);
+  transition: background 0.3s;
+}
+.breathe-dot.done { background: #7c3aed; border-color: #a78bfa; }
+
+/* ── OUTDOOR ACTIVITY ADVISOR ────────────────────────── */
+.outdoor-advisor {
+  grid-column: 1 / -1;
+  background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 20px;
+  padding: 24px 28px;
+  margin-top: 4px;
+}
+.outdoor-advisor-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 18px; flex-wrap: wrap; gap: 10px;
+}
+.outdoor-advisor-header h3 {
+  font-size: 14px; font-weight: 700;
+  color: rgba(255,255,255,0.7);
+  display: flex; align-items: center; gap: 8px; margin: 0;
+}
+.oa-score-pill {
+  padding: 5px 16px; border-radius: 30px;
+  font-size: 13px; font-weight: 800; letter-spacing: 0.3px;
+}
+.oa-activities {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+.oa-card {
+  background: rgba(255,255,255,0.03);
+  border-radius: 14px; border: 1px solid rgba(255,255,255,0.06);
+  padding: 14px 16px;
+  display: flex; align-items: flex-start; gap: 12px;
+  transition: border-color 0.2s;
+}
+.oa-card:hover { border-color: rgba(0,217,255,0.2); }
+.oa-icon { font-size: 24px; line-height: 1; flex-shrink: 0; margin-top: 2px; }
+.oa-info h4 { font-size: 13px; font-weight: 700; margin: 0 0 4px; }
+.oa-info p  { font-size: 11px; color: rgba(255,255,255,0.4); margin: 0; line-height: 1.4; }
+.oa-status  { font-size: 10px; font-weight: 700; text-transform: uppercase;
+              letter-spacing: 0.8px; margin-top: 5px; }
+.oa-tip {
+  margin-top: 16px; padding: 12px 16px;
+  background: rgba(0,217,255,0.04);
+  border: 1px solid rgba(0,217,255,0.1);
+  border-radius: 12px;
+  font-size: 12.5px; color: rgba(255,255,255,0.55); line-height: 1.5;
+}
+</style>
+</head>
+<body>
+
+<!-- USER NAV BAR -->
+<div style="position:fixed;top:0;left:0;right:0;z-index:9999;display:flex;align-items:center;justify-content:flex-end;padding:12px 28px;background:rgba(4,7,13,0.7);backdrop-filter:blur(12px);border-bottom:1px solid rgba(0,217,255,0.08);">
+  <span style="color:rgba(255,255,255,0.5);font-size:13px;margin-right:10px;">👤 {{ user_name }}</span>
+  <a href="/compare" style="padding:7px 16px;border-radius:10px;background:rgba(139,92,246,0.1);border:1px solid rgba(139,92,246,0.25);color:#a78bfa;font-size:13px;font-weight:600;text-decoration:none;margin-right:8px;transition:background 0.2s;"
+     onmouseover="this.style.background='rgba(139,92,246,0.2)'" onmouseout="this.style.background='rgba(139,92,246,0.1)'">
+    ⚖️ Compare Cities
+  </a>
+  <button onclick="openToolModal('safeHours')" style="padding:7px 16px;border-radius:10px;background:rgba(74,222,128,0.08);border:1px solid rgba(74,222,128,0.22);color:#4ade80;font-size:13px;font-weight:600;cursor:pointer;margin-right:6px;transition:background 0.2s;"
+     onmouseover="this.style.background='rgba(74,222,128,0.18)'" onmouseout="this.style.background='rgba(74,222,128,0.08)'">🕐 Safe Hours</button>
+  <button onclick="openToolModal('aqiAlerts')" style="padding:7px 16px;border-radius:10px;background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.22);color:#fbbf24;font-size:13px;font-weight:600;cursor:pointer;margin-right:6px;transition:background 0.2s;"
+     onmouseover="this.style.background='rgba(251,191,36,0.18)'" onmouseout="this.style.background='rgba(251,191,36,0.08)'">🔔 AQI Alerts</button>
+  <button onclick="openToolModal('commute')" style="padding:7px 16px;border-radius:10px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.22);color:#a78bfa;font-size:13px;font-weight:600;cursor:pointer;margin-right:6px;transition:background 0.2s;"
+     onmouseover="this.style.background='rgba(139,92,246,0.18)'" onmouseout="this.style.background='rgba(139,92,246,0.08)'">🚗 Commute AQI</button>
+  <a href="/profile" style="padding:7px 16px;border-radius:10px;background:rgba(0,217,255,0.08);border:1px solid rgba(0,217,255,0.2);color:#00d9ff;font-size:13px;font-weight:600;text-decoration:none;margin-right:8px;transition:background 0.2s;"
+     onmouseover="this.style.background='rgba(0,217,255,0.16)'" onmouseout="this.style.background='rgba(0,217,255,0.08)'">
+    My Profile
+  </a>
+  <a href="/logout" style="padding:7px 16px;border-radius:10px;background:rgba(255,80,80,0.1);border:1px solid rgba(255,80,80,0.2);color:#ff8a8a;font-size:13px;font-weight:600;text-decoration:none;transition:background 0.2s;"
+     onmouseover="this.style.background='rgba(255,80,80,0.2)'" onmouseout="this.style.background='rgba(255,80,80,0.1)'">
+    Logout
+  </a>
+</div>
+
+<!-- HERO (fits inside 100vh, no overflow) -->
+<div id="vanta-bg">
+<section class="hero">
+
+  <div class="left-panel">
+    <p class="mini-label">Environmental Intelligence Platform</p>
+    <h1 class="hero-title">EcoWatch AI</h1>
+    <p class="hero-subtitle">
+      Predicting tomorrow's environmental risks today through intelligent climate forecasting,
+      health analytics, and real-time atmospheric intelligence.
+    </p>
+    <form method="POST" class="city-form">
+      <select name="city">
+        <option value="New Delhi" {% if city == "New Delhi" %}selected{% endif %}>New Delhi</option>
+        <option value="Gurgaon" {% if city == "Gurgaon" %}selected{% endif %}>Gurgaon</option>
+        <option value="Noida" {% if city == "Noida" %}selected{% endif %}>Noida</option>
+        <option value="Ghaziabad" {% if city == "Ghaziabad" %}selected{% endif %}>Ghaziabad</option>
+        <option value="Meerut" {% if city == "Meerut" %}selected{% endif %}>Meerut</option>
+        <option value="Jaipur" {% if city == "Jaipur" %}selected{% endif %}>Jaipur</option>
+        <option value="Chandigarh" {% if city == "Chandigarh" %}selected{% endif %}>Chandigarh</option>
+        <option value="Mumbai" {% if city == "Mumbai" %}selected{% endif %}>Mumbai</option>
+        <option value="Pune" {% if city == "Pune" %}selected{% endif %}>Pune</option>
+        <option value="Ahmedabad" {% if city == "Ahmedabad" %}selected{% endif %}>Ahmedabad</option>
+        <option value="Bangalore" {% if city == "Bangalore" %}selected{% endif %}>Bangalore</option>
+        <option value="Chennai" {% if city == "Chennai" %}selected{% endif %}>Chennai</option>
+        <option value="Hyderabad" {% if city == "Hyderabad" %}selected{% endif %}>Hyderabad</option>
+        <option value="Kochi" {% if city == "Kochi" %}selected{% endif %}>Kochi</option>
+        <option value="Kolkata" {% if city == "Kolkata" %}selected{% endif %}>Kolkata</option>
+        <option value="Bhubaneswar" {% if city == "Bhubaneswar" %}selected{% endif %}>Bhubaneswar</option>
+        <option value="Bhopal" {% if city == "Bhopal" %}selected{% endif %}>Bhopal</option>
+        <option value="Lucknow" {% if city == "Lucknow" %}selected{% endif %}>Lucknow</option>
+        <option value="Indore" {% if city == "Indore" %}selected{% endif %}>Indore</option>
+        <option value="Patna" {% if city == "Patna" %}selected{% endif %}>Patna</option>
+      </select>
+      <button type="submit">Analyze City</button>
+    </form>
+  </div>
+
+  <!-- RIGHT PANEL: AQI DIAL GAUGE + metrics -->
+  <div class="right-panel glass-card">
+    <h3>Live AQI Intelligence</h3>
+
+    <!-- SVG DIAL GAUGE -->
+    <div class="aqi-gauge-wrap">
+      <svg class="aqi-gauge-svg" viewBox="0 0 200 110" id="aqiGaugeSvg">
+        <!-- track arc: half circle, radius 80, cx=100 cy=100 -->
+        <!-- circumference of semicircle r=80 => π*80 ≈ 251.3 -->
+        <path class="gauge-track"
+          d="M 20,100 A 80,80 0 0,1 180,100"
+          stroke-dasharray="251.3" stroke-dashoffset="0"/>
+        <!-- colour fill arc -->
+        <path class="gauge-fill" id="gaugeFill"
+          d="M 20,100 A 80,80 0 0,1 180,100"
+          stroke-dasharray="251.3" stroke-dashoffset="251.3"/>
+        <!-- needle -->
+        <g class="gauge-needle" id="gaugeNeedle">
+          <line x1="100" y1="100" x2="100" y2="30"
+                stroke="rgba(255,255,255,0.9)" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="100" cy="100" r="5" fill="rgba(255,255,255,0.9)"/>
+        </g>
+        <!-- scale labels -->
+        <text class="gauge-scale-lbl" x="14" y="114">0</text>
+        <text class="gauge-scale-lbl" x="86" y="26">150</text>
+        <text class="gauge-scale-lbl" x="174" y="114">300</text>
+        <!-- centre value -->
+        <text class="gauge-center-val" id="gaugeVal" x="100" y="90" fill="#00d9ff">{{ data.aqi }}</text>
+        <text class="gauge-center-lbl" x="100" y="104">AQI</text>
+      </svg>
+      <!-- category badge -->
+      <div id="gaugeBadge" style="font-size:12px;font-weight:700;letter-spacing:0.5px;margin-top:-2px;padding:3px 14px;border-radius:20px;background:rgba(0,217,255,0.1);border:1px solid rgba(0,217,255,0.25);color:#00d9ff;">
+        {{ severity_badge }}
+      </div>
+    </div>
+
+    <div class="metric"><span>Temperature</span><span>{{ data.temperature }}°C</span></div>
+    <div class="metric"><span>Humidity</span><span>{{ data.humidity }}%</span></div>
+    <div class="metric"><span>Wind Speed</span><span>{{ data.wind_speed }} m/s</span></div>
+    <div class="metric highlight"><span>ML Forecast</span><span>{{ ml_prediction }}</span></div>
+    <div class="metric"><span>Heat Risk</span><span>{{ heat_risk }}</span></div>
+    <div class="metric"><span>Rain Prediction</span><span>{{ rain_prediction }}</span></div>
+  </div>
+
+</section>
+</div>
+
+<!-- REPORT SECTION (completely separate, below hero) -->
+<section class="report-section">
+  <h2 class="section-title">Environmental Intelligence Report</h2>
+  <div class="report-grid">
+
+    <div class="report-card">
+      <h3>Environmental Summary</h3>
+      <p>AQI: {{ data.aqi }} | Temperature: {{ data.temperature }}°C | Humidity: {{ data.humidity }}% | Wind Speed: {{ data.wind_speed }} m/s</p>
+    </div>
+
+    {% if personalized_alerts %}
+    <!-- PERSONALIZED HEALTH ALERT PANEL -->
+    <div class="report-card full-width" style="border-color:rgba(239,68,68,0.15);background:rgba(239,68,68,0.02);padding:0;overflow:hidden;">
+      <div style="padding:22px 26px 18px;border-bottom:1px solid rgba(255,255,255,0.05);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <h3 style="margin:0;font-size:15px;font-weight:700;color:rgba(255,255,255,0.85);display:flex;align-items:center;gap:8px;">
+          🏥 Your Personalized Health Alerts
+        </h3>
+        <a href="/profile" style="font-size:12px;color:rgba(0,217,255,0.7);text-decoration:none;font-weight:600;">
+          ✏️ Edit Health Profile
+        </a>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0;border-top:none;">
+        {% for pa in personalized_alerts %}
+          {% if pa.level == 'low' %}
+            {% set accent='#4ade80' %}{% set bg='rgba(74,222,128,0.06)' %}{% set border='rgba(74,222,128,0.18)' %}
+          {% elif pa.level == 'moderate' %}
+            {% set accent='#fbbf24' %}{% set bg='rgba(251,191,36,0.06)' %}{% set border='rgba(251,191,36,0.2)' %}
+          {% elif pa.level == 'high' %}
+            {% set accent='#f97316' %}{% set bg='rgba(249,115,22,0.07)' %}{% set border='rgba(249,115,22,0.22)' %}
+          {% else %}
+            {% set accent='#ef4444' %}{% set bg='rgba(239,68,68,0.08)' %}{% set border='rgba(239,68,68,0.25)' %}
+          {% endif %}
+          <div style="padding:20px 24px;border:1px solid {{ border }};border-radius:0;background:{{ bg }};
+                      border-top:none;border-left:none;border-right:none;border-bottom:1px solid rgba(255,255,255,0.04);">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+              <span style="font-size:26px;line-height:1;">{{ pa.icon }}</span>
+              <div>
+                <div style="font-size:12px;color:rgba(255,255,255,0.4);font-weight:600;text-transform:uppercase;letter-spacing:0.8px;">{{ pa.label }}</div>
+                <div style="font-size:14px;font-weight:700;color:{{ accent }};margin-top:2px;">{{ pa.headline }}</div>
+              </div>
+            </div>
+            <p style="font-size:12.5px;color:rgba(255,255,255,0.55);line-height:1.55;margin:0 0 12px;">{{ pa.advice }}</p>
+            {% if pa.pollutants %}
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              {% for reading in pa.pollutants %}
+              <span style="padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;
+                           background:rgba(0,217,255,0.06);border:1px solid rgba(0,217,255,0.15);color:rgba(0,217,255,0.7);">
+                {{ reading }}
+              </span>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% else %}
+    <!-- Generic Medical Advisory (shown when no health profile set) -->
+    <div class="report-card">
+      <h3>Medical Advisory</h3>
+      <p>{{ alert }}</p>
+      <p style="margin-top:12px;font-size:12px;color:rgba(0,217,255,0.6);">
+        💡 <a href="/profile" style="color:#00d9ff;text-decoration:none;font-weight:600;">Set your health profile</a>
+        to get personalized risk alerts for your condition.
+      </p>
+    </div>
+    {% endif %}
+
+    <!-- ── BREATHING EXERCISE MODE ───────────────────────────────────── -->
+    {% if data.aqi > 100 %}
+    <div class="breathe-widget report-card" id="breatheWidget">
+      <div class="breathe-header">
+        <h3>
+          <span style="font-size:20px;">🫧</span>
+          Breathing Exercise Mode
+          <span style="font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;
+                       background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);
+                       color:#f87171;letter-spacing:0.5px;">AQI {{ data.aqi }} — HIGH</span>
+        </h3>
+        <button class="breathe-toggle-btn" onclick="toggleBreathe()" id="breatheToggleBtn">▸ Start Session</button>
+      </div>
+      <p class="breathe-subtitle">
+        Air quality is elevated. Box breathing (4-4-4-4) activates your parasympathetic nervous system,
+        reduces stress hormones, and helps maintain calm while staying indoors.
+      </p>
+
+      <div class="breathe-body" id="breatheBody">
+        <!-- preset selector -->
+        <div class="breathe-controls">
+          <span style="font-size:11px;color:rgba(255,255,255,0.3);font-weight:600;text-transform:uppercase;letter-spacing:1px;">Pattern</span>
+          <button class="breathe-preset-btn active" onclick="selectPreset(this,'Box 4-4-4-4',[4,4,4,4])" id="presetBox">📦 Box (4-4-4-4)</button>
+          <button class="breathe-preset-btn" onclick="selectPreset(this,'Calm 4-7-8',[4,7,8,0])" id="presetCalm">🌙 Calm (4-7-8)</button>
+          <button class="breathe-preset-btn" onclick="selectPreset(this,'Energise 6-2-6',[6,2,6,0])" id="presetEnergy">⚡ Energise (6-2-6)</button>
+          <span class="breathe-sessions-label">Sessions today: <b id="breatheSessionCount">0</b></span>
+        </div>
+
+        <!-- animation arena -->
+        <div class="breathe-arena">
+          <div class="breathe-ring-wrap">
+            <!-- SVG progress ring -->
+            <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+              <circle class="breathe-arc-track" cx="100" cy="100" r="94"/>
+              <circle class="breathe-arc-fill"  cx="100" cy="100" r="94"
+                      id="breatheArc"
+                      stroke-dasharray="590.6"
+                      stroke-dashoffset="590.6"/>
+            </svg>
+            <!-- pulsing circle -->
+            <div class="breathe-circle" id="breatheCircle">
+              <span class="bc-phase" id="bcPhase">Ready</span>
+              <span class="bc-count"  id="bcCount">—</span>
+            </div>
+          </div>
+
+          <div class="breathe-info">
+            <div class="breathe-phase-name" id="breathePhaseName">Press Start to begin</div>
+            <div class="breathe-total-timer">Session time: <span id="breatheSessionTime">0:00</span></div>
+          </div>
+
+          <div class="breathe-btn-row">
+            <button class="breathe-action-btn" id="breatheActionBtn" onclick="toggleBreathing()">▶ Start</button>
+            <button class="breathe-restart-btn" id="breatheRestartBtn" onclick="restartBreathing()" title="Stop and restart from the beginning">↺ Restart</button>
+          </div>
+
+          <!-- session dots (target: 5 cycles per session) -->
+          <div class="breathe-session-dots" id="breatheDots">
+            <div class="breathe-dot" id="bd0"></div>
+            <div class="breathe-dot" id="bd1"></div>
+            <div class="breathe-dot" id="bd2"></div>
+            <div class="breathe-dot" id="bd3"></div>
+            <div class="breathe-dot" id="bd4"></div>
+          </div>
+          <div style="font-size:11px;color:rgba(255,255,255,0.25);text-align:center;margin-top:-10px;">
+            Complete 5 cycles to finish a session
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+    <!-- ── END BREATHING EXERCISE MODE ──────────────────────────────── -->
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════
+         AI FORECAST PREDICTION — Rich Data-Driven Panel
+    ═══════════════════════════════════════════════════════════════ -->
+    <div class="report-card full-width" style="padding:0;overflow:hidden;border-color:rgba(139,92,246,0.18);">
+
+      <!-- Header -->
+      <div style="padding:20px 26px 16px;border-bottom:1px solid rgba(139,92,246,0.09);background:rgba(139,92,246,0.03);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <div style="display:flex;align-items:center;gap:11px;">
+          <span style="font-size:24px;">🔮</span>
+          <div>
+            <h3 style="margin:0;font-size:15px;font-weight:800;color:#fff;">AI Forecast Prediction</h3>
+            <p style="margin:2px 0 0;font-size:11px;color:rgba(139,92,246,0.7);font-weight:600;letter-spacing:0.8px;text-transform:uppercase;">
+              Open-Meteo CAMS · WAQI · CPCB · WHO Guidelines
+            </p>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span style="padding:4px 13px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(0,217,255,0.08);border:1px solid rgba(0,217,255,0.2);color:#00d9ff;">
+            🧠 ML Confidence: {{ ai_report.ai_forecast_prediction.confidence }}%
+          </span>
+          <span style="padding:4px 13px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);color:{{ ai_report.ai_forecast_prediction.trend_col }};">
+            {{ ai_report.ai_forecast_prediction.trend_icon }} {{ ai_report.ai_forecast_prediction.trend_text }}
+          </span>
+        </div>
+      </div>
+
+      <div style="padding:22px 26px;display:grid;grid-template-columns:1fr 1fr;gap:22px;">
+
+        <!-- LEFT: Summary + 3-day forecast + historical context -->
+        <div style="display:flex;flex-direction:column;gap:14px;">
+
+          <!-- AI Summary sentence -->
+          <div style="padding:15px 18px;background:rgba(139,92,246,0.06);border:1px solid rgba(139,92,246,0.18);border-radius:13px;">
+            <p style="font-size:10px;font-weight:700;color:rgba(139,92,246,0.6);text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">📡 AI Summary</p>
+            <p style="font-size:13px;color:rgba(255,255,255,0.8);margin:0;line-height:1.6;font-weight:500;">
+              {{ ai_report.ai_forecast_prediction.summary }}
+            </p>
+          </div>
+
+          <!-- 3-Day AQI Forecast cards -->
+          <div>
+            <p style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:1px;margin:0 0 10px;">3-Day Open-Meteo Forecast</p>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+              {% for day in ai_report.ai_forecast_prediction.days %}
+              <div style="text-align:center;padding:12px 8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:12px;position:relative;overflow:hidden;">
+                <div style="position:absolute;inset:0;background:{{ day.col }};opacity:0.04;"></div>
+                <div style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px;">{{ day.label }}</div>
+                <div style="font-size:26px;font-weight:800;color:{{ day.col }};line-height:1;margin-bottom:4px;">{{ day.aqi }}</div>
+                <div style="font-size:10px;font-weight:700;color:{{ day.col }};opacity:0.85;">{{ day.cat }}</div>
+                <div style="height:3px;background:rgba(255,255,255,0.06);border-radius:2px;margin-top:8px;overflow:hidden;">
+                  <div style="height:100%;width:{{ [day.aqi / 3, 100]|min }}%;background:{{ day.col }};border-radius:2px;"></div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+
+          <!-- Historical context bar -->
+          <div style="padding:13px 16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:12px;">
+            <p style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:1px;margin:0 0 8px;">📅 vs 30-Day History</p>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <span style="font-size:12px;color:rgba(255,255,255,0.55);">Today vs avg</span>
+              <span style="font-size:13px;font-weight:800;color:{% if ai_report.ai_forecast_prediction.vs_avg_pct > 20 %}#ef4444{% elif ai_report.ai_forecast_prediction.vs_avg_pct > 0 %}#f97316{% else %}#4ade80{% endif %};">
+                {{ ai_report.ai_forecast_prediction.hist_vs_avg }}
+              </span>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <div style="flex:1;padding:7px 10px;background:rgba(74,222,128,0.06);border:1px solid rgba(74,222,128,0.12);border-radius:8px;text-align:center;">
+                <div style="font-size:9px;color:rgba(74,222,128,0.5);font-weight:700;text-transform:uppercase;letter-spacing:0.8px;">30-Day Best</div>
+                <div style="font-size:16px;font-weight:800;color:#4ade80;">{{ ai_report.ai_forecast_prediction.hist_best }}</div>
+              </div>
+              <div style="flex:1;padding:7px 10px;background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.12);border-radius:8px;text-align:center;">
+                <div style="font-size:9px;color:rgba(239,68,68,0.5);font-weight:700;text-transform:uppercase;letter-spacing:0.8px;">30-Day Worst</div>
+                <div style="font-size:16px;font-weight:800;color:#ef4444;">{{ ai_report.ai_forecast_prediction.hist_worst }}</div>
+              </div>
+              <div style="flex:1;padding:7px 10px;background:rgba(0,217,255,0.05);border:1px solid rgba(0,217,255,0.1);border-radius:8px;text-align:center;">
+                <div style="font-size:9px;color:rgba(0,217,255,0.5);font-weight:700;text-transform:uppercase;letter-spacing:0.8px;">PM2.5 WHO×</div>
+                <div style="font-size:16px;font-weight:800;color:#00d9ff;">{{ ai_report.ai_forecast_prediction.pm25_who_x }}×</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: Weather drivers + dominant pollutant + data sources -->
+        <div style="display:flex;flex-direction:column;gap:14px;">
+
+          <!-- Weather drivers -->
+          <div>
+            <p style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:1px;margin:0 0 10px;">⚡ Key Forecast Drivers</p>
+            {% for d in ai_report.ai_forecast_prediction.drivers %}
+            <div style="display:flex;gap:10px;padding:10px 12px;border-radius:10px;margin-bottom:7px;{% if d.severity == 'bad' %}background:rgba(239,68,68,0.05);border:1px solid rgba(239,68,68,0.12);{% elif d.severity == 'good' %}background:rgba(74,222,128,0.05);border:1px solid rgba(74,222,128,0.12);{% else %}background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);{% endif %}align-items:flex-start;">
+              <span style="font-size:18px;flex-shrink:0;margin-top:1px;">{{ d.icon }}</span>
+              <div>
+                <div style="font-size:12px;font-weight:700;{% if d.severity == 'bad' %}color:#f87171;{% elif d.severity == 'good' %}color:#4ade80;{% else %}color:rgba(255,255,255,0.65);{% endif %}margin-bottom:2px;">{{ d.label }}</div>
+                <p style="font-size:11px;color:rgba(255,255,255,0.38);margin:0;line-height:1.4;">{{ d.detail }}</p>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <!-- Dominant pollutant pill -->
+          <div style="padding:13px 16px;background:rgba(192,132,252,0.05);border:1px solid rgba(192,132,252,0.15);border-radius:12px;display:flex;align-items:center;gap:12px;">
+            <span style="font-size:28px;">🧪</span>
+            <div>
+              <p style="font-size:10px;font-weight:700;color:rgba(192,132,252,0.55);text-transform:uppercase;letter-spacing:1px;margin:0 0 3px;">Dominant Pollutant Today</p>
+              <p style="font-size:16px;font-weight:800;color:#c084fc;margin:0;">{{ ai_report.ai_forecast_prediction.dominant }}</p>
+            </div>
+          </div>
+
+          <!-- Data sources used -->
+          <div style="padding:13px 16px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.06);border-radius:12px;">
+            <p style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.25);text-transform:uppercase;letter-spacing:1px;margin:0 0 8px;">📡 Open-Source Data Sources</p>
+            <div style="display:flex;flex-wrap:wrap;gap:5px;">
+              {% for src in ai_report.ai_forecast_prediction.sources_used %}
+              <span style="padding:3px 10px;border-radius:20px;font-size:10px;font-weight:600;background:rgba(0,217,255,0.05);border:1px solid rgba(0,217,255,0.12);color:rgba(0,217,255,0.55);">{{ src }}</span>
+              {% endfor %}
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW -->
+    <div class="chart-card">
+      <!-- ✅ FIXED: Dynamic day count from API -->
+      <h3>📅 {{ aqi_forecast.days_count }}-Day AQI Forecast</h3>
+      <canvas id="aqiChart"></canvas>
+    </div>
+
+    <div class="chart-card">
+      <h3>📊 Today vs Last Week AQI</h3>
+      <canvas id="historyChart"></canvas>
+    </div>
+
+    <!-- POLLUTANT BREAKDOWN -->
+    <div class="report-card full-width">
+      <h3>🧪 Pollutant Breakdown</h3>
+      <p style="color:#aaa;margin-bottom:20px;font-size:0.9rem;">Real-time concentration of key air pollutants (µg/m³)</p>
+      <div class="pollutant-grid">
+        <div class="pollutant-item">
+          <span class="pollutant-name">PM2.5</span>
+          <span class="pollutant-value">{{ data.pm25 }} µg/m³</span>
+          <div class="pollutant-bar"><div class="pollutant-fill pm25" style="width:{{ [data.pm25/2.5,100]|min }}%"></div></div>
+          <span class="pollutant-label">Fine Particles</span>
+        </div>
+        <div class="pollutant-item">
+          <span class="pollutant-name">PM10</span>
+          <span class="pollutant-value">{{ data.pm10 }} µg/m³</span>
+          <div class="pollutant-bar"><div class="pollutant-fill pm10" style="width:{{ [data.pm10/1.5,100]|min }}%"></div></div>
+          <span class="pollutant-label">Coarse Particles</span>
+        </div>
+        <div class="pollutant-item">
+          <span class="pollutant-name">NO₂</span>
+          <span class="pollutant-value">{{ data.no2 }} µg/m³</span>
+          <div class="pollutant-bar"><div class="pollutant-fill no2" style="width:{{ [data.no2/2,100]|min }}%"></div></div>
+          <span class="pollutant-label">Nitrogen Dioxide</span>
+        </div>
+        <div class="pollutant-item">
+          <span class="pollutant-name">CO</span>
+          <span class="pollutant-value">{{ data.co }} µg/m³</span>
+          <div class="pollutant-bar"><div class="pollutant-fill co" style="width:{{ [data.co/100,100]|min }}%"></div></div>
+          <span class="pollutant-label">Carbon Monoxide</span>
+        </div>
+        <div class="pollutant-item">
+          <span class="pollutant-name">O₃</span>
+          <span class="pollutant-value">{{ data.o3 }} µg/m³</span>
+          <div class="pollutant-bar"><div class="pollutant-fill o3" style="width:{{ [data.o3/2,100]|min }}%"></div></div>
+          <span class="pollutant-label">Ozone</span>
+        </div>
+        <div class="pollutant-item">
+          <span class="pollutant-name">SO₂</span>
+          <span class="pollutant-value">{{ data.so2 }} µg/m³</span>
+          <div class="pollutant-bar"><div class="pollutant-fill so2" style="width:{{ [data.so2/1,100]|min }}%"></div></div>
+          <span class="pollutant-label">Sulphur Dioxide</span>
+        </div>
+      </div>
+      <div style="margin-top:30px;max-height:280px;">
+        <canvas id="pollutantChart"></canvas>
+      </div>
+    </div>
+
+    <!-- AI REPORT -->
+    <!-- ── AI INTELLIGENCE REPORT ─────────────────────────────────────── -->
+    <div class="report-card full-width" id="aiIntelligenceReport" style="padding:0;overflow:hidden;border-color:rgba(0,217,255,0.15);">
+
+      <!-- Header -->
+      <div style="padding:22px 28px 18px;border-bottom:1px solid rgba(0,217,255,0.08);background:rgba(0,217,255,0.03);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span style="font-size:26px;">🤖</span>
+          <div>
+            <h3 style="margin:0;font-size:16px;font-weight:800;color:#fff;">AI Intelligence Report</h3>
+            <p style="margin:2px 0 0;font-size:11px;color:rgba(0,217,255,0.6);font-weight:600;letter-spacing:0.8px;text-transform:uppercase;">
+              Real-time · Open-source data · {{ city }}
+            </p>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="padding:5px 14px;border-radius:20px;font-size:11px;font-weight:700;
+            {% if ai_report.aqi_color == 'good' %}background:rgba(74,222,128,0.12);border:1px solid rgba(74,222,128,0.3);color:#4ade80;
+            {% elif ai_report.aqi_color == 'moderate' %}background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.3);color:#fbbf24;
+            {% elif ai_report.aqi_color == 'sensitive' %}background:rgba(249,115,22,0.12);border:1px solid rgba(249,115,22,0.3);color:#f97316;
+            {% elif ai_report.aqi_color == 'unhealthy' %}background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#ef4444;
+            {% else %}background:rgba(192,132,252,0.12);border:1px solid rgba(192,132,252,0.3);color:#c084fc;{% endif %}
+          ">AQI {{ data.aqi }} — {{ ai_report.aqi_cat }}</span>
+          <span style="padding:5px 14px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(0,217,255,0.08);border:1px solid rgba(0,217,255,0.2);color:#00d9ff;">
+            🧠 ML Confidence: {{ ai_report.prediction_model.ml_confidence }}%
+          </span>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0;">
+
+        <!-- ① AI PREDICTION MODEL -->
+        <div style="padding:24px 26px;border-bottom:1px solid rgba(255,255,255,0.04);border-right:1px solid rgba(255,255,255,0.04);">
+          <div style="display:flex;align-items:center;gap:9px;margin-bottom:14px;">
+            <span style="font-size:20px;">🧠</span>
+            <h4 style="margin:0;font-size:13px;font-weight:800;color:rgba(255,255,255,0.9);text-transform:uppercase;letter-spacing:0.8px;">AI Prediction Model</h4>
+          </div>
+
+          <!-- ML trend pill -->
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
+            <span style="font-size:22px;">
+              {% if ai_report.prediction_model.trend_dir == 'up' %}📈
+              {% elif ai_report.prediction_model.trend_dir == 'down' %}📉
+              {% else %}➡{% endif %}
+            </span>
+            <div>
+              <div style="font-size:13px;font-weight:700;
+                {% if ai_report.prediction_model.trend_dir == 'up' %}color:#ef4444;
+                {% elif ai_report.prediction_model.trend_dir == 'down' %}color:#4ade80;
+                {% else %}color:#fbbf24;{% endif %}">
+                {{ ai_report.prediction_model.trend_label }}
+              </div>
+              <div style="font-size:11px;color:rgba(255,255,255,0.35);margin-top:2px;">Based on open-meteo 3-day AQI forecast</div>
+            </div>
+          </div>
+
+          <!-- Atmospheric stability bar -->
+          <div style="margin-bottom:14px;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
+              <span style="font-size:11px;color:rgba(255,255,255,0.4);font-weight:600;text-transform:uppercase;letter-spacing:0.8px;">Atmospheric Stability</span>
+              <span style="font-size:11px;font-weight:700;
+                {% if ai_report.prediction_model.stability_color == 'red' %}color:#ef4444;
+                {% elif ai_report.prediction_model.stability_color == 'orange' %}color:#f97316;
+                {% else %}color:#4ade80;{% endif %}">
+                {{ ai_report.prediction_model.stability_score }}%
+              </span>
+            </div>
+            <div style="height:6px;background:rgba(255,255,255,0.07);border-radius:4px;overflow:hidden;">
+              <div style="height:100%;width:{{ ai_report.prediction_model.stability_score }}%;border-radius:4px;
+                background:{% if ai_report.prediction_model.stability_color == 'red' %}#ef4444
+                {% elif ai_report.prediction_model.stability_color == 'orange' %}#f97316
+                {% else %}#4ade80{% endif %};transition:width 1s ease;"></div>
+            </div>
+            <div style="font-size:11px;color:rgba(255,255,255,0.35);margin-top:4px;">{{ ai_report.prediction_model.stability_label }}</div>
+          </div>
+
+          <!-- Key stats -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div style="background:rgba(0,217,255,0.04);border:1px solid rgba(0,217,255,0.1);border-radius:10px;padding:10px 12px;">
+              <div style="font-size:10px;color:rgba(255,255,255,0.35);font-weight:600;text-transform:uppercase;letter-spacing:0.8px;">3-Day Avg AQI</div>
+              <div style="font-size:22px;font-weight:800;color:#00d9ff;margin-top:2px;">{{ ai_report.prediction_model.forecast_avg_3d }}</div>
+            </div>
+            <div style="background:rgba(139,92,246,0.04);border:1px solid rgba(139,92,246,0.12);border-radius:10px;padding:10px 12px;">
+              <div style="font-size:10px;color:rgba(255,255,255,0.35);font-weight:600;text-transform:uppercase;letter-spacing:0.8px;">Dominant Pollutant</div>
+              <div style="font-size:14px;font-weight:800;color:#a78bfa;margin-top:2px;">{{ ai_report.prediction_model.dominant_pollutant }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ② HEALTH IMPACT -->
+        <div style="padding:24px 26px;border-bottom:1px solid rgba(255,255,255,0.04);border-right:1px solid rgba(255,255,255,0.04);">
+          <div style="display:flex;align-items:center;gap:9px;margin-bottom:14px;">
+            <span style="font-size:20px;">🫁</span>
+            <h4 style="margin:0;font-size:13px;font-weight:800;color:rgba(255,255,255,0.9);text-transform:uppercase;letter-spacing:0.8px;">Health Impact</h4>
+          </div>
+
+          <!-- WHO pollutant bars -->
+          <div style="margin-bottom:14px;">
+            <div style="font-size:10px;color:rgba(255,255,255,0.3);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Pollutant Levels vs WHO Limits</div>
+            {% set bars = [
+              ("PM2.5", ai_report.health_impact.pm25_vs_who, data.pm25, "µg/m³", "#ef4444"),
+              ("PM10",  ai_report.health_impact.pm10_vs_who, data.pm10, "µg/m³", "#f97316"),
+              ("NO₂",   ai_report.health_impact.no2_vs_who,  data.no2,  "µg/m³", "#fbbf24"),
+            ] %}
+            {% for label, pct, val, unit, col in bars %}
+            <div style="margin-bottom:8px;">
+              <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
+                <span style="font-size:11px;color:rgba(255,255,255,0.5);font-weight:600;">{{ label }}</span>
+                <span style="font-size:11px;color:{{ col }};font-weight:700;">{{ val }} {{ unit }} ({{ [pct,999]|min }}% WHO)</span>
+              </div>
+              <div style="height:5px;background:rgba(255,255,255,0.07);border-radius:3px;overflow:hidden;">
+                <div style="height:100%;width:{{ [pct,100]|min }}%;background:{{ col }};border-radius:3px;opacity:{% if pct > 100 %}1{% else %}0.75{% endif %};"></div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <!-- Risk groups -->
+          {% for g in ai_report.health_impact.groups %}
+          <div style="padding:9px 12px;border-radius:10px;margin-bottom:6px;
+            {% if g.risk in ('Critical','Very High') %}background:rgba(239,68,68,0.07);border-left:3px solid #ef4444;
+            {% elif g.risk == 'High' %}background:rgba(249,115,22,0.07);border-left:3px solid #f97316;
+            {% elif g.risk == 'Moderate' %}background:rgba(251,191,36,0.07);border-left:3px solid #fbbf24;
+            {% else %}background:rgba(74,222,128,0.06);border-left:3px solid #4ade80;{% endif %}">
+            <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
+              <span style="font-size:11px;font-weight:700;color:rgba(255,255,255,0.7);">{{ g.group }}</span>
+              <span style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;
+                {% if g.risk in ('Critical','Very High') %}color:#ef4444;
+                {% elif g.risk == 'High' %}color:#f97316;
+                {% elif g.risk == 'Moderate' %}color:#fbbf24;
+                {% else %}color:#4ade80;{% endif %}">{{ g.risk }}</span>
+            </div>
+            <p style="font-size:11px;color:rgba(255,255,255,0.4);margin:0;line-height:1.45;">{{ g.detail }}</p>
+          </div>
+          {% endfor %}
+        </div>
+
+        <!-- ③ RISK OUTLOOK -->
+        <div style="padding:24px 26px;border-bottom:1px solid rgba(255,255,255,0.04);border-right:1px solid rgba(255,255,255,0.04);">
+          <div style="display:flex;align-items:center;gap:9px;margin-bottom:14px;">
+            <span style="font-size:20px;">📊</span>
+            <h4 style="margin:0;font-size:13px;font-weight:800;color:rgba(255,255,255,0.9);text-transform:uppercase;letter-spacing:0.8px;">Risk Outlook</h4>
+          </div>
+
+          <!-- Overall risk score gauge -->
+          <div style="text-align:center;margin-bottom:16px;">
+            <div style="display:inline-flex;align-items:center;justify-content:center;width:80px;height:80px;border-radius:50%;
+              {% if ai_report.risk_outlook.risk_label == 'Critical' %}background:rgba(239,68,68,0.15);border:3px solid #ef4444;
+              {% elif ai_report.risk_outlook.risk_label == 'High' %}background:rgba(249,115,22,0.15);border:3px solid #f97316;
+              {% elif ai_report.risk_outlook.risk_label == 'Moderate' %}background:rgba(251,191,36,0.15);border:3px solid #fbbf24;
+              {% else %}background:rgba(74,222,128,0.15);border:3px solid #4ade80;{% endif %}
+              flex-direction:column;">
+              <div style="font-size:22px;font-weight:800;
+                {% if ai_report.risk_outlook.risk_label == 'Critical' %}color:#ef4444;
+                {% elif ai_report.risk_outlook.risk_label == 'High' %}color:#f97316;
+                {% elif ai_report.risk_outlook.risk_label == 'Moderate' %}color:#fbbf24;
+                {% else %}color:#4ade80;{% endif %}">{{ ai_report.risk_outlook.risk_score }}</div>
+              <div style="font-size:9px;color:rgba(255,255,255,0.4);font-weight:600;text-transform:uppercase;">/100</div>
+            </div>
+            <div style="font-size:13px;font-weight:800;margin-top:6px;
+              {% if ai_report.risk_outlook.risk_label == 'Critical' %}color:#ef4444;
+              {% elif ai_report.risk_outlook.risk_label == 'High' %}color:#f97316;
+              {% elif ai_report.risk_outlook.risk_label == 'Moderate' %}color:#fbbf24;
+              {% else %}color:#4ade80;{% endif %}">{{ ai_report.risk_outlook.risk_label }} Risk</div>
+            <div style="font-size:11px;color:rgba(255,255,255,0.35);margin-top:2px;">Peak hours: {{ ai_report.risk_outlook.peak_hours }}</div>
+          </div>
+
+          <!-- Risk factors -->
+          {% for rf in ai_report.risk_outlook.risk_factors %}
+          <div style="display:flex;gap:10px;padding:10px 12px;border-radius:10px;margin-bottom:7px;
+            {% if rf.level == 'High' %}background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.15);
+            {% elif rf.level == 'Moderate' %}background:rgba(251,191,36,0.06);border:1px solid rgba(251,191,36,0.15);
+            {% elif rf.level == 'Beneficial' %}background:rgba(74,222,128,0.06);border:1px solid rgba(74,222,128,0.15);
+            {% else %}background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);{% endif %}">
+            <span style="font-size:18px;flex-shrink:0;margin-top:1px;">{{ rf.icon }}</span>
+            <div>
+              <div style="font-size:12px;font-weight:700;color:rgba(255,255,255,0.75);display:flex;align-items:center;gap:6px;">
+                {{ rf.factor }}
+                <span style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;padding:1px 7px;border-radius:8px;
+                  {% if rf.level == 'High' %}background:rgba(239,68,68,0.15);color:#ef4444;
+                  {% elif rf.level == 'Moderate' %}background:rgba(251,191,36,0.15);color:#fbbf24;
+                  {% elif rf.level == 'Beneficial' %}background:rgba(74,222,128,0.15);color:#4ade80;
+                  {% else %}background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.4);{% endif %}">{{ rf.level }}</span>
+              </div>
+              <p style="font-size:11px;color:rgba(255,255,255,0.4);margin:3px 0 0;line-height:1.4;">{{ rf.detail }}</p>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <!-- ④ RECOMMENDED ACTIONS -->
+        <div style="padding:24px 26px;border-bottom:1px solid rgba(255,255,255,0.04);">
+          <div style="display:flex;align-items:center;gap:9px;margin-bottom:14px;">
+            <span style="font-size:20px;">🛡</span>
+            <h4 style="margin:0;font-size:13px;font-weight:800;color:rgba(255,255,255,0.9);text-transform:uppercase;letter-spacing:0.8px;">Recommended Actions</h4>
+          </div>
+
+          <!-- Quick badges -->
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+            <span style="padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700;
+              {% if ai_report.recommended_actions.mask_needed %}background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#ef4444;
+              {% else %}background:rgba(74,222,128,0.12);border:1px solid rgba(74,222,128,0.3);color:#4ade80;{% endif %}">
+              😷 Mask {{ "Required" if ai_report.recommended_actions.mask_needed else "Optional" }}
+            </span>
+            <span style="padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700;
+              {% if ai_report.recommended_actions.purifier_needed %}background:rgba(249,115,22,0.12);border:1px solid rgba(249,115,22,0.3);color:#f97316;
+              {% else %}background:rgba(74,222,128,0.12);border:1px solid rgba(74,222,128,0.3);color:#4ade80;{% endif %}">
+              🌀 Purifier {{ "Advised" if ai_report.recommended_actions.purifier_needed else "Optional" }}
+            </span>
+            <span style="padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(0,217,255,0.08);border:1px solid rgba(0,217,255,0.2);color:#00d9ff;">
+              🕐 Best outdoors: {{ ai_report.recommended_actions.best_time_outdoors }}
+            </span>
+          </div>
+
+          <!-- Action cards -->
+          {% for act in ai_report.recommended_actions.actions %}
+          <div style="display:flex;gap:12px;padding:12px 14px;border-radius:12px;margin-bottom:8px;
+            {% if act.priority == 'Critical' %}background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2);
+            {% elif act.priority == 'High' %}background:rgba(249,115,22,0.07);border:1px solid rgba(249,115,22,0.18);
+            {% elif act.priority == 'Moderate' %}background:rgba(251,191,36,0.06);border:1px solid rgba(251,191,36,0.15);
+            {% else %}background:rgba(74,222,128,0.05);border:1px solid rgba(74,222,128,0.12);{% endif %}
+            align-items:flex-start;">
+            <span style="font-size:22px;flex-shrink:0;line-height:1.1;">{{ act.icon }}</span>
+            <div style="flex:1;">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                <span style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.85);">{{ act.action }}</span>
+                <span style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;padding:2px 8px;border-radius:8px;
+                  {% if act.priority == 'Critical' %}background:rgba(239,68,68,0.2);color:#ef4444;
+                  {% elif act.priority == 'High' %}background:rgba(249,115,22,0.2);color:#f97316;
+                  {% elif act.priority == 'Moderate' %}background:rgba(251,191,36,0.2);color:#fbbf24;
+                  {% else %}background:rgba(74,222,128,0.15);color:#4ade80;{% endif %}">{{ act.priority }}</span>
+              </div>
+              <p style="font-size:11.5px;color:rgba(255,255,255,0.45);margin:0;line-height:1.5;">{{ act.detail }}</p>
+            </div>
+          </div>
+          {% endfor %}
+
+          <!-- Data sources footnote -->
+          <div style="margin-top:14px;padding:10px 14px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.06);border-radius:10px;">
+            <p style="font-size:10px;color:rgba(255,255,255,0.25);margin:0;line-height:1.5;">
+              📡 <b style="color:rgba(255,255,255,0.35);">Data sources:</b>
+              Open-Meteo Air Quality API (CAMS/ECMWF), Open-Meteo Weather API, WAQI (World Air Quality Index),
+              WHO Air Quality Guidelines 2021, CPCB India standards. ML model trained on historical CPCB sensor data.
+            </p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════
+         ① HOURLY AQI HEATMAP TIMELINE
+    ════════════════════════════════════════════════════════════════════════ -->
+    <div class="report-card full-width" style="padding:0;overflow:hidden;border-color:rgba(0,217,255,0.12);margin-top:0;">
+      <div style="padding:20px 26px 16px;border-bottom:1px solid rgba(0,217,255,0.07);background:rgba(0,217,255,0.025);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:22px;">⏱</span>
+          <div>
+            <h3 style="margin:0;font-size:15px;font-weight:800;color:#fff;">Hourly AQI Heatmap</h3>
+            <p style="margin:2px 0 0;font-size:11px;color:rgba(0,217,255,0.55);font-weight:600;letter-spacing:0.8px;text-transform:uppercase;">24-Hour Pollution Forecast · {{ city }}</p>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span style="padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(74,222,128,0.12);border:1px solid rgba(74,222,128,0.3);color:#4ade80;">
+            🟢 Safest: {{ ai_report.hourly_heatmap.best_window }}
+          </span>
+          <span style="padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#ef4444;">
+            🔴 Peak: {{ ai_report.hourly_heatmap.worst_hour }}
+          </span>
+        </div>
+      </div>
+
+      <div style="padding:20px 26px 10px;">
+        <!-- Heatmap strips -->
+        <div style="display:flex;gap:3px;align-items:flex-end;height:70px;margin-bottom:6px;" id="aqiHeatmapBars">
+          {% for val in ai_report.hourly_heatmap.hourly_values %}
+          {% set pct = [val / 300 * 100, 100] | min %}
+          {% if val <= 50 %}{% set col = '#4ade80' %}
+          {% elif val <= 100 %}{% set col = '#fbbf24' %}
+          {% elif val <= 150 %}{% set col = '#f97316' %}
+          {% elif val <= 200 %}{% set col = '#ef4444' %}
+          {% else %}{% set col = '#a855f7' %}{% endif %}
+          <div style="flex:1;position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;"
+               title="{{ "0%d"|format(loop.index0) if loop.index0 < 10 else loop.index0 }}:00 — AQI {{ val }}">
+            <div style="font-size:9px;color:rgba(255,255,255,0.5);font-weight:700;min-width:22px;text-align:center;">{{ val }}</div>
+            <div style="width:100%;height:{{ [pct * 0.5, 8]|max }}px;background:{{ col }};border-radius:3px 3px 0 0;opacity:0.85;transition:opacity 0.2s;"
+                 onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.85'"></div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <!-- Hour labels -->
+        <div style="display:flex;gap:3px;margin-bottom:14px;">
+          {% for h in range(24) %}
+          <div style="flex:1;text-align:center;font-size:8.5px;color:rgba(255,255,255,0.28);font-weight:600;">
+            {{ "%02d"|format(h) }}
+          </div>
+          {% endfor %}
+        </div>
+
+        <!-- Legend row -->
+        <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-top:8px;border-top:1px solid rgba(255,255,255,0.05);">
+          <span style="font-size:10px;color:rgba(255,255,255,0.3);font-weight:600;text-transform:uppercase;letter-spacing:1px;">AQI Scale</span>
+          {% for label, col in [("Good (0–50)", "#4ade80"), ("Moderate (51–100)", "#fbbf24"), ("Sensitive (101–150)", "#f97316"), ("Unhealthy (151–200)", "#ef4444"), ("Very Unhealthy (200+)", "#a855f7")] %}
+          <div style="display:flex;align-items:center;gap:5px;">
+            <div style="width:10px;height:10px;border-radius:2px;background:{{ col }};"></div>
+            <span style="font-size:10px;color:rgba(255,255,255,0.4);">{{ label }}</span>
+          </div>
+          {% endfor %}
+        </div>
+
+        <div style="margin-top:10px;padding:10px 14px;background:rgba(0,217,255,0.04);border:1px solid rgba(0,217,255,0.09);border-radius:10px;">
+          <p style="font-size:11.5px;color:rgba(255,255,255,0.45);margin:0;line-height:1.5;">
+            💡 <b style="color:rgba(0,217,255,0.7);">Best outdoor window today:</b>
+            {{ ai_report.hourly_heatmap.best_window }} (projected AQI {{ ai_report.hourly_heatmap.best_aqi }}).
+            Avoid {{ ai_report.hourly_heatmap.worst_hour }} when AQI peaks at {{ ai_report.hourly_heatmap.worst_aqi }}.
+            Simulated from live conditions, traffic patterns, and atmospheric model.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════
+         ② POLLUTION SOURCE ATTRIBUTION
+    ════════════════════════════════════════════════════════════════════════ -->
+    <div class="report-card full-width" style="padding:0;overflow:hidden;border-color:rgba(249,115,22,0.12);margin-top:0;">
+      <div style="padding:20px 26px 16px;border-bottom:1px solid rgba(249,115,22,0.07);background:rgba(249,115,22,0.02);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:22px;">🔬</span>
+          <div>
+            <h3 style="margin:0;font-size:15px;font-weight:800;color:#fff;">Pollution Source Attribution</h3>
+            <p style="margin:2px 0 0;font-size:11px;color:rgba(249,115,22,0.65);font-weight:600;letter-spacing:0.8px;text-transform:uppercase;">Where today's pollution comes from</p>
+          </div>
+        </div>
+        <span style="padding:4px 14px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(249,115,22,0.12);border:1px solid rgba(249,115,22,0.3);color:#f97316;">
+          Dominant: {{ ai_report.pollution_sources.dominant }}
+        </span>
+      </div>
+
+      <div style="padding:22px 26px;display:grid;grid-template-columns:1fr 1fr;gap:24px;">
+
+        <!-- Source bars -->
+        <div>
+          <p style="font-size:10px;color:rgba(255,255,255,0.3);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:14px;">Estimated Contribution</p>
+          {% for src in ai_report.pollution_sources.sources %}
+          <div style="margin-bottom:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+              <span style="font-size:12px;color:rgba(255,255,255,0.7);font-weight:600;display:flex;align-items:center;gap:6px;">
+                <span>{{ src.icon }}</span> {{ src.name }}
+              </span>
+              <span style="font-size:12px;font-weight:800;color:{{ src.color }};">{{ src.pct }}%</span>
+            </div>
+            <div style="height:6px;background:rgba(255,255,255,0.06);border-radius:4px;overflow:hidden;">
+              <div style="height:100%;width:{{ src.pct }}%;background:{{ src.color }};border-radius:4px;transition:width 1.2s ease;"></div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <!-- Context notes -->
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div style="padding:14px 16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:12px;">
+            <p style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">🌾 Seasonal Context</p>
+            <p style="font-size:12px;color:rgba(255,255,255,0.55);margin:0;line-height:1.5;">{{ ai_report.pollution_sources.seasonal_note }}</p>
+          </div>
+          <div style="padding:14px 16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:12px;">
+            <p style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">💨 Wind Dispersal</p>
+            <p style="font-size:12px;color:rgba(255,255,255,0.55);margin:0;line-height:1.5;">{{ ai_report.pollution_sources.wind_dir_note }}</p>
+          </div>
+          <div style="padding:12px 14px;background:rgba(249,115,22,0.04);border:1px solid rgba(249,115,22,0.1);border-radius:10px;">
+            <p style="font-size:10.5px;color:rgba(255,255,255,0.4);margin:0;line-height:1.5;">
+              ⚠ Attribution is AI-estimated from pollutant mix ratios (PM2.5/PM10/NO₂/O₃/SO₂), wind speed, temperature, and seasonal patterns. Not instrument-measured.
+            </p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════
+         ③ HOSPITAL ADMISSION RISK FORECAST
+    ════════════════════════════════════════════════════════════════════════ -->
+    <div class="report-card full-width" style="padding:0;overflow:hidden;border-color:rgba(239,68,68,0.15);margin-top:0;">
+      <div style="padding:20px 26px 16px;border-bottom:1px solid rgba(239,68,68,0.08);background:rgba(239,68,68,0.025);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:22px;">🏥</span>
+          <div>
+            <h3 style="margin:0;font-size:15px;font-weight:800;color:#fff;">Hospital Admission Risk Forecast</h3>
+            <p style="margin:2px 0 0;font-size:11px;color:rgba(239,68,68,0.6);font-weight:600;letter-spacing:0.8px;text-transform:uppercase;">72-Hour Personalised Health Risk</p>
+          </div>
+        </div>
+        {% if ai_report.hosp_risk.has_conditions %}
+        <span style="padding:4px 14px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(139,92,246,0.12);border:1px solid rgba(139,92,246,0.3);color:#a78bfa;">
+          🧬 Personalised for your health profile
+        </span>
+        {% else %}
+        <a href="/profile" style="padding:4px 14px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(0,217,255,0.08);border:1px solid rgba(0,217,255,0.2);color:#00d9ff;text-decoration:none;">
+          + Add health profile for personalised risk
+        </a>
+        {% endif %}
+      </div>
+
+      <div style="padding:22px 26px;">
+
+        <!-- 3-day risk bars -->
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px;">
+          {% for day_label, risk_val, risk_lbl in [
+              ("Today", ai_report.hosp_risk.today, ai_report.hosp_risk.label_today),
+              ("Tomorrow", ai_report.hosp_risk.tomorrow, ai_report.hosp_risk.label_tomorrow),
+              ("Day 3", ai_report.hosp_risk.day3, ai_report.hosp_risk.label_day3),
+          ] %}
+          {% if risk_lbl == 'Critical' %}{% set rc = '#ef4444' %}{% set rb = 'rgba(239,68,68,0.1)' %}{% set rbo = 'rgba(239,68,68,0.2)' %}
+          {% elif risk_lbl == 'High' %}{% set rc = '#f97316' %}{% set rb = 'rgba(249,115,22,0.1)' %}{% set rbo = 'rgba(249,115,22,0.2)' %}
+          {% elif risk_lbl == 'Moderate' %}{% set rc = '#fbbf24' %}{% set rb = 'rgba(251,191,36,0.08)' %}{% set rbo = 'rgba(251,191,36,0.2)' %}
+          {% else %}{% set rc = '#4ade80' %}{% set rb = 'rgba(74,222,128,0.08)' %}{% set rbo = 'rgba(74,222,128,0.2)' %}{% endif %}
+          <div style="background:{{ rb }};border:1px solid {{ rbo }};border-radius:14px;padding:16px;text-align:center;">
+            <div style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.4);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">{{ day_label }}</div>
+            <!-- Circular risk display -->
+            <div style="width:72px;height:72px;border-radius:50%;border:3px solid {{ rc }};background:{{ rb }};display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0 auto 10px;">
+              <div style="font-size:20px;font-weight:800;color:{{ rc }};line-height:1;">{{ risk_val }}%</div>
+            </div>
+            <div style="font-size:13px;font-weight:800;color:{{ rc }};margin-bottom:6px;">{{ risk_lbl }}</div>
+            <!-- mini progress bar -->
+            <div style="height:4px;background:rgba(255,255,255,0.07);border-radius:3px;overflow:hidden;">
+              <div style="height:100%;width:{{ risk_val }}%;background:{{ rc }};border-radius:3px;"></div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <!-- Risk drivers -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div style="padding:14px 16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:12px;">
+            <p style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:1px;margin:0 0 8px;">⚡ Primary Risk Driver</p>
+            <p style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.75);margin:0;">{{ ai_report.hosp_risk.primary_driver }}</p>
+          </div>
+          {% if ai_report.hosp_risk.has_conditions %}
+          <div style="padding:14px 16px;background:rgba(139,92,246,0.05);border:1px solid rgba(139,92,246,0.15);border-radius:12px;">
+            <p style="font-size:10px;font-weight:700;color:rgba(139,92,246,0.6);text-transform:uppercase;letter-spacing:1px;margin:0 0 8px;">🧬 Your Condition Modifiers</p>
+            {% for cf in ai_report.hosp_risk.condition_factors %}
+            <span style="display:inline-block;padding:2px 10px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(139,92,246,0.1);border:1px solid rgba(139,92,246,0.25);color:#a78bfa;margin:2px;">{{ cf }}</span>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div style="padding:14px 16px;background:rgba(0,217,255,0.03);border:1px solid rgba(0,217,255,0.09);border-radius:12px;">
+            <p style="font-size:10px;font-weight:700;color:rgba(0,217,255,0.4);text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">💡 Tip</p>
+            <p style="font-size:12px;color:rgba(255,255,255,0.45);margin:0;line-height:1.5;">
+              <a href="/profile" style="color:#00d9ff;text-decoration:none;font-weight:600;">Set your health conditions</a>
+              in your profile to get personalised risk scores for asthma, heart disease, elderly, and pregnancy.
+            </p>
+          </div>
+          {% endif %}
+        </div>
+
+        <div style="margin-top:12px;padding:10px 14px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.05);border-radius:10px;">
+          <p style="font-size:10.5px;color:rgba(255,255,255,0.3);margin:0;line-height:1.5;">
+            ⚕ Risk score is an AI estimate based on AQI levels, pollutant concentrations, weather conditions, and epidemiological data. Not a medical diagnosis. Consult your doctor for personalised healthcare advice.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════════
+         ④ NATURE OFFSET RECOMMENDER
+    ════════════════════════════════════════════════════════════════════════ -->
+    <div class="report-card full-width" style="padding:0;overflow:hidden;border-color:rgba(74,222,128,0.15);margin-top:0;">
+      <div style="padding:20px 26px 16px;border-bottom:1px solid rgba(74,222,128,0.07);background:rgba(74,222,128,0.02);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:22px;">🌳</span>
+          <div>
+            <h3 style="margin:0;font-size:15px;font-weight:800;color:#fff;">Nature Offset Recommender</h3>
+            <p style="margin:2px 0 0;font-size:11px;color:rgba(74,222,128,0.6);font-weight:600;letter-spacing:0.8px;text-transform:uppercase;">What it takes to neutralise today's exposure</p>
+          </div>
+        </div>
+        <span style="padding:4px 14px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(74,222,128,0.1);border:1px solid rgba(74,222,128,0.25);color:#4ade80;">
+          Daily intake: {{ ai_report.nature_offset.daily_intake_ug }} µg PM2.5
+        </span>
+      </div>
+
+      <div style="padding:22px 26px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;">
+
+        <!-- Trees -->
+        <div style="background:rgba(74,222,128,0.05);border:1px solid rgba(74,222,128,0.15);border-radius:14px;padding:18px;text-align:center;">
+          <div style="font-size:36px;margin-bottom:8px;">🌳</div>
+          <div style="font-size:28px;font-weight:800;color:#4ade80;line-height:1;">{{ ai_report.nature_offset.trees_needed }}</div>
+          <div style="font-size:11px;font-weight:700;color:rgba(255,255,255,0.5);text-transform:uppercase;letter-spacing:0.8px;margin-top:4px;">Urban Trees Needed</div>
+          <div style="font-size:11px;color:rgba(255,255,255,0.3);margin-top:6px;line-height:1.4;">to absorb your daily PM2.5 intake of {{ ai_report.nature_offset.daily_intake_ug }} µg</div>
+        </div>
+
+        <!-- Indoor plants -->
+        <div style="background:rgba(34,197,94,0.04);border:1px solid rgba(34,197,94,0.12);border-radius:14px;padding:18px;">
+          <p style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">🪴 Indoor Plants (bedroom)</p>
+          {% for plant, n, detail in [
+            ("Spider Plant", ai_report.nature_offset.spider_plants, "Best for PM2.5 + formaldehyde"),
+            ("Peace Lily",   ai_report.nature_offset.peace_lilies,  "Filters NO₂ + benzene"),
+            ("Snake Plant",  ai_report.nature_offset.snake_plants,  "Night O₂ producer, CO₂ absorber"),
+          ] %}
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
+            <div>
+              <div style="font-size:12px;font-weight:700;color:rgba(255,255,255,0.7);">{{ plant }}</div>
+              <div style="font-size:10px;color:rgba(255,255,255,0.3);">{{ detail }}</div>
+            </div>
+            <span style="font-size:18px;font-weight:800;color:#4ade80;">{{ n }}</span>
+          </div>
+          {% endfor %}
+        </div>
+
+        <!-- HEPA + budget -->
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div style="background:rgba(0,217,255,0.04);border:1px solid rgba(0,217,255,0.1);border-radius:12px;padding:14px 16px;flex:1;">
+            <p style="font-size:10px;font-weight:700;color:rgba(0,217,255,0.5);text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">🌀 Recommended HEPA Filter</p>
+            <p style="font-size:14px;font-weight:800;color:#00d9ff;margin:0 0 4px;">{{ ai_report.nature_offset.hepa_size }}</p>
+            <p style="font-size:11px;color:rgba(255,255,255,0.4);margin:0;line-height:1.4;">For a 20 m² room at current AQI {{ data.aqi }}. Run continuously when indoors.</p>
+          </div>
+          <div style="background:rgba(251,191,36,0.05);border:1px solid rgba(251,191,36,0.15);border-radius:12px;padding:14px 16px;">
+            <p style="font-size:10px;font-weight:700;color:rgba(251,191,36,0.6);text-transform:uppercase;letter-spacing:1px;margin:0 0 4px;">📅 WHO Monthly PM2.5 Budget</p>
+            <p style="font-size:22px;font-weight:800;color:#fbbf24;margin:0;">{{ ai_report.nature_offset.days_to_budget }} days</p>
+            <p style="font-size:11px;color:rgba(255,255,255,0.35);margin:4px 0 0;line-height:1.4;">
+              At today's PM2.5 ({{ ai_report.nature_offset.pm25 }} µg/m³) you exhaust your monthly WHO safe budget in {{ ai_report.nature_offset.days_to_budget }} days of 8h/day outdoor exposure.
+            </p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- OUTDOOR ACTIVITY ADVISOR -->
+    <div class="outdoor-advisor" id="outdoorAdvisor">
+      <!-- populated by JS below -->
+    </div>
+
+    <!-- HEATMAP -->
+    <div class="report-card full-width">
+      <h3>India Live AQI Heatmap</h3>
+      <div id="aqiMap"></div>
+    </div>
+
+    <!-- 30-DAY HISTORY WIDGET (ENHANCED) -->
+    {% if hist_summary %}
+    <div class="hist-widget">
+      <div class="hist-widget-header">
+        <h3>📅 Last 30 Days — {{ city }}</h3>
+        <a href="/history?city={{ city }}">View Full History →</a>
+      </div>
+      <div class="hist-mini-grid">
+        <div class="hist-mini-card">
+          <div class="hm-icon">🌡</div>
+          <div class="hm-val">{{ hist_summary.avg_temp }}°</div>
+          <div class="hm-lbl">Avg Temp</div>
+        </div>
+        <div class="hist-mini-card">
+          <div class="hm-icon">💧</div>
+          <div class="hm-val">{{ hist_summary.avg_humidity }}%</div>
+          <div class="hm-lbl">Avg Humidity</div>
+        </div>
+        <div class="hist-mini-card">
+          <div class="hm-icon">🌧</div>
+          <div class="hm-val">{{ hist_summary.total_precip }}<span style="font-size:12px;">mm</span></div>
+          <div class="hm-lbl">Total Rain</div>
+        </div>
+        <div class="hist-mini-card">
+          <div class="hm-icon">😷</div>
+          <div class="hm-val">{{ hist_summary.avg_aqi }}</div>
+          <div class="hm-lbl">Avg AQI</div>
+        </div>
+        <div class="hist-mini-card">
+          <div class="hm-icon">🌬</div>
+          <div class="hm-val">{{ hist_summary.avg_wind }}<span style="font-size:12px;">km/h</span></div>
+          <div class="hm-lbl">Avg Wind</div>
+        </div>
+        <div class="hist-mini-card">
+          <div class="hm-icon">✅</div>
+          <div class="hm-val" style="color:#4ade80;">{{ hist_summary.good_air_days }}</div>
+          <div class="hm-lbl">Good Air Days</div>
+        </div>
+        <div class="hist-mini-card">
+          <div class="hm-icon">🚫</div>
+          <div class="hm-val" style="color:#ff8a8a;">{{ hist_summary.bad_air_days }}</div>
+          <div class="hm-lbl">Unhealthy Days</div>
+        </div>
+        <div class="hist-mini-card">
+          <div class="hm-icon">🌦</div>
+          <div class="hm-val">{{ hist_summary.rainy_days }}</div>
+          <div class="hm-lbl">Rainy Days</div>
+        </div>
+        {% if hist_summary.max_temp is defined %}
+        <div class="hist-mini-card">
+          <div class="hm-icon">🔥</div>
+          <div class="hm-val" style="color:#f97316;">{{ hist_summary.max_temp }}°</div>
+          <div class="hm-lbl">Peak Temp</div>
+        </div>
+        {% endif %}
+        {% if hist_summary.max_aqi is defined %}
+        <div class="hist-mini-card">
+          <div class="hm-icon">☣</div>
+          <div class="hm-val" style="color:#ef4444;">{{ hist_summary.max_aqi }}</div>
+          <div class="hm-lbl">Worst AQI</div>
+        </div>
+        {% endif %}
+        {% if hist_summary.min_aqi is defined %}
+        <div class="hist-mini-card">
+          <div class="hm-icon">🌿</div>
+          <div class="hm-val" style="color:#4ade80;">{{ hist_summary.min_aqi }}</div>
+          <div class="hm-lbl">Best AQI</div>
+        </div>
+        {% endif %}
+        {% if hist_summary.avg_pm25 is defined %}
+        <div class="hist-mini-card">
+          <div class="hm-icon">🫁</div>
+          <div class="hm-val">{{ hist_summary.avg_pm25 }}</div>
+          <div class="hm-lbl">Avg PM2.5</div>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- 30-Day AQI Mini Trend Chart -->
+      {% if hist_summary.aqi_trend_labels is defined and hist_summary.aqi_trend_values is defined %}
+      <div style="margin-top:20px;">
+        <p style="color:rgba(255,255,255,0.4);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;">30-Day AQI Trend</p>
+        <canvas id="miniTrendChart" height="80"></canvas>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- NEXT-DAY PREDICTION SECTION -->
+    {% if next_day %}
+    <div class="hist-widget" style="margin-top:28px;border-color:rgba(139,92,246,0.2);background:rgba(139,92,246,0.03);">
+      <div class="hist-widget-header">
+        <h3 style="color:rgba(255,255,255,0.75);">🔮 Next-Day Forecast — {{ next_day.date_label }}</h3>
+        <span style="
+          padding:5px 12px;border-radius:8px;font-size:11px;font-weight:700;letter-spacing:0.5px;
+          {% if next_day.confidence == 'High' %}background:rgba(74,222,128,0.12);border:1px solid rgba(74,222,128,0.3);color:#4ade80;
+          {% elif next_day.confidence == 'Medium' %}background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.3);color:#fbbf24;
+          {% else %}background:rgba(248,113,113,0.12);border:1px solid rgba(248,113,113,0.3);color:#f87171;{% endif %}
+        ">{{ next_day.confidence }} Confidence · {{ next_day.confidence_pct }}%</span>
+      </div>
+
+      <!-- AQI Highlight Banner -->
+      <div style="
+        background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.18);
+        border-radius:14px;padding:18px 22px;margin-bottom:18px;
+        display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;
+      ">
+        <div>
+          <p style="font-size:11px;color:rgba(255,255,255,0.4);font-weight:600;text-transform:uppercase;letter-spacing:1px;margin:0 0 4px;">Predicted AQI</p>
+          <span style="font-size:38px;font-weight:800;
+            {% if next_day.aqi <= 50 %}color:#4ade80;
+            {% elif next_day.aqi <= 100 %}color:#fbbf24;
+            {% elif next_day.aqi <= 200 %}color:#f97316;
+            {% else %}color:#ef4444;{% endif %}
+          ">{{ next_day.aqi }}</span>
+          <span style="margin-left:10px;font-size:13px;font-weight:600;color:rgba(255,255,255,0.5);">{{ next_day.aqi_category }}</span>
+        </div>
+        <div style="text-align:right;">
+          <p style="font-size:12px;color:rgba(255,255,255,0.45);margin:0 0 5px;">{{ next_day.aqi_trend }}</p>
+          <p style="font-size:12px;color:rgba(255,255,255,0.35);margin:0;">Based on {{ next_day.based_on_days }} days of data</p>
+        </div>
+      </div>
+
+      <!-- Metric Cards Grid -->
+      <div class="hist-mini-grid" style="margin-bottom:18px;">
+        <div class="hist-mini-card" style="border-color:rgba(139,92,246,0.12);">
+          <div class="hm-icon">🌡</div>
+          <div class="hm-val" style="color:#a78bfa;">{{ next_day.temp_avg }}°</div>
+          <div class="hm-lbl">Avg Temp</div>
+        </div>
+        <div class="hist-mini-card" style="border-color:rgba(139,92,246,0.12);">
+          <div class="hm-icon">🔼</div>
+          <div class="hm-val" style="color:#f97316;">{{ next_day.temp_max }}°</div>
+          <div class="hm-lbl">Max Temp</div>
+        </div>
+        <div class="hist-mini-card" style="border-color:rgba(139,92,246,0.12);">
+          <div class="hm-icon">🔽</div>
+          <div class="hm-val" style="color:#60a5fa;">{{ next_day.temp_min }}°</div>
+          <div class="hm-lbl">Min Temp</div>
+        </div>
+        <div class="hist-mini-card" style="border-color:rgba(139,92,246,0.12);">
+          <div class="hm-icon">💧</div>
+          <div class="hm-val" style="color:#a78bfa;">{{ next_day.humidity }}%</div>
+          <div class="hm-lbl">Humidity</div>
+        </div>
+        <div class="hist-mini-card" style="border-color:rgba(139,92,246,0.12);">
+          <div class="hm-icon">💨</div>
+          <div class="hm-val" style="color:#a78bfa;">{{ next_day.wind_speed }}<span style="font-size:11px;">km/h</span></div>
+          <div class="hm-lbl">Wind Speed</div>
+        </div>
+        <div class="hist-mini-card" style="border-color:rgba(139,92,246,0.12);">
+          <div class="hm-icon">🌧</div>
+          <div class="hm-val" style="color:#a78bfa;">{{ next_day.precipitation }}<span style="font-size:11px;">mm</span></div>
+          <div class="hm-lbl">Rain</div>
+        </div>
+        <div class="hist-mini-card" style="border-color:rgba(139,92,246,0.12);">
+          <div class="hm-icon">🫁</div>
+          <div class="hm-val" style="color:#a78bfa;">{{ next_day.pm25 }}</div>
+          <div class="hm-lbl">PM2.5</div>
+        </div>
+        <div class="hist-mini-card" style="border-color:rgba(139,92,246,0.12);">
+          <div class="hm-icon">🌫</div>
+          <div class="hm-val" style="color:#a78bfa;">{{ next_day.pm10 }}</div>
+          <div class="hm-lbl">PM10</div>
+        </div>
+      </div>
+
+      <!-- Advisory Panels -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+        <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:12px;padding:14px 16px;">
+          <p style="font-size:10px;color:rgba(255,255,255,0.35);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">🌬 AQI Advisory</p>
+          <p style="font-size:12px;color:rgba(255,255,255,0.7);margin:0;line-height:1.5;">{{ next_day.aqi_advice }}</p>
+        </div>
+        <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:12px;padding:14px 16px;">
+          <p style="font-size:10px;color:rgba(255,255,255,0.35);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">🌡 Heat Advisory</p>
+          <p style="font-size:12px;color:rgba(255,255,255,0.7);margin:0;line-height:1.5;">{{ next_day.heat_advice }}</p>
+        </div>
+        <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:12px;padding:14px 16px;">
+          <p style="font-size:10px;color:rgba(255,255,255,0.35);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">🌧 Rain Advisory</p>
+          <p style="font-size:12px;color:rgba(255,255,255,0.7);margin:0;line-height:1.5;">{{ next_day.rain_advice }}</p>
+        </div>
+        <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:12px;padding:14px 16px;">
+          <p style="font-size:10px;color:rgba(255,255,255,0.35);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 6px;">💨 Wind Advisory</p>
+          <p style="font-size:12px;color:rgba(255,255,255,0.7);margin:0;line-height:1.5;">{{ next_day.wind_advice }}</p>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- ── POLLUTION EXPOSURE TRACKER ────────────────────────────────── -->
+    <div class="hist-widget" id="exposureTracker" style="margin-top:28px;">
+      <div class="hist-widget-header">
+        <h3>🫁 Weekly PM2.5 Exposure Tracker</h3>
+        <span id="expRiskBadge" style="padding:5px 13px;border-radius:8px;font-size:12px;font-weight:700;background:rgba(0,217,255,0.12);color:#00d9ff;border:1px solid rgba(0,217,255,0.25);">Loading…</span>
+      </div>
+
+      <!-- LOG FORM -->
+      <div style="background:rgba(0,217,255,0.04);border:1px solid rgba(0,217,255,0.1);border-radius:14px;padding:18px 20px;margin-bottom:18px;">
+        <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr 1.4fr auto;gap:12px;align-items:end;">
+          <div>
+            <label style="font-size:10px;color:rgba(255,255,255,0.4);font-weight:600;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px;">Date</label>
+            <input type="date" id="expDate" style="width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(0,217,255,0.2);border-radius:8px;padding:8px 10px;color:#fff;font-size:13px;outline:none;">
+          </div>
+          <div>
+            <label style="font-size:10px;color:rgba(255,255,255,0.4);font-weight:600;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px;">From</label>
+            <input type="time" id="expTimeFrom" oninput="updateDuration()" style="width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(0,217,255,0.2);border-radius:8px;padding:8px 10px;color:#fff;font-size:13px;outline:none;">
+          </div>
+          <div>
+            <label style="font-size:10px;color:rgba(255,255,255,0.4);font-weight:600;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px;">To</label>
+            <input type="time" id="expTimeTo" oninput="updateDuration()" style="width:100%;background:rgba(255,255,255,0.05);border:1px solid rgba(0,217,255,0.2);border-radius:8px;padding:8px 10px;color:#fff;font-size:13px;outline:none;">
+          </div>
+          <div>
+            <label style="font-size:10px;color:rgba(255,255,255,0.4);font-weight:600;text-transform:uppercase;letter-spacing:1px;display:block;margin-bottom:6px;">Activity Level</label>
+            <select id="expActivity" style="width:100%;background:rgba(15,20,35,0.95);border:1px solid rgba(0,217,255,0.2);border-radius:8px;padding:8px 10px;color:#fff;font-size:13px;outline:none;">
+              <option value="rest">😴 Resting / Sitting</option>
+              <option value="light" selected>🚶 Light (walking)</option>
+              <option value="moderate">🏃 Moderate (brisk)</option>
+              <option value="heavy">💪 Heavy (exercise)</option>
+            </select>
+          </div>
+          <button onclick="logExposure()" style="background:linear-gradient(135deg,#00d9ff,#0099cc);color:#000;font-weight:700;border:none;border-radius:8px;padding:9px 18px;font-size:13px;cursor:pointer;white-space:nowrap;">+ Log</button>
+        </div>
+        <!-- Duration preview -->
+        <div id="expDurationPreview" style="margin-top:10px;font-size:12px;color:rgba(255,255,255,0.35);min-height:16px;"></div>
+        <!-- Daily log counter -->
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;">
+          <div id="expMsg" style="font-size:12px;color:#00d9ff;min-height:16px;"></div>
+          <div id="expDailyCounter" style="font-size:11px;font-weight:600;color:rgba(255,255,255,0.35);">Today: <span id="expTodayCount">0</span>/10 logs</div>
+        </div>
+        <!-- Daily slot dots -->
+        <div id="expSlotDots" style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap;"></div>
+      </div>
+
+      <!-- SUMMARY STATS -->
+      <div class="hist-mini-grid" id="expSummary" style="margin-bottom:18px;">
+        <div class="hist-mini-card">
+          <div class="hm-icon">⏱</div>
+          <div class="hm-val" id="expTotalHours">—</div>
+          <div class="hm-lbl">Hours Outdoors</div>
+        </div>
+        <div class="hist-mini-card">
+          <div class="hm-icon">🌫</div>
+          <div class="hm-val" id="expTotalUg">—</div>
+          <div class="hm-lbl">µg PM2.5 Inhaled</div>
+        </div>
+        <div class="hist-mini-card">
+          <div class="hm-icon">📅</div>
+          <div class="hm-val" id="expDaysLogged">—</div>
+          <div class="hm-lbl">Days Logged</div>
+        </div>
+        <div class="hist-mini-card">
+          <div class="hm-icon">📊</div>
+          <div class="hm-val" id="expAvgPm25">—</div>
+          <div class="hm-lbl">Avg PM2.5 µg/m³</div>
+        </div>
+      </div>
+
+      <!-- WEEK BAR CHART -->
+      <div style="position:relative;height:160px;">
+        <canvas id="expChart"></canvas>
+      </div>
+
+      <!-- LOG TABLE -->
+      <div style="margin-top:16px;overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;" id="expTable">
+          <thead>
+            <tr style="color:rgba(255,255,255,0.35);text-transform:uppercase;font-size:10px;letter-spacing:0.8px;">
+              <th style="padding:6px 8px;text-align:left;">Date</th>
+              <th style="padding:6px 8px;text-align:center;">#</th>
+              <th style="padding:6px 8px;text-align:left;">City</th>
+              <th style="padding:6px 8px;text-align:left;">Time Range</th>
+              <th style="padding:6px 8px;text-align:right;">Hours</th>
+              <th style="padding:6px 8px;text-align:right;">PM2.5</th>
+              <th style="padding:6px 8px;text-align:right;">Inhaled (µg)</th>
+              <th style="padding:6px 8px;text-align:center;">Remove</th>
+            </tr>
+          </thead>
+          <tbody id="expTableBody">
+            <tr><td colspan="8" style="text-align:center;color:rgba(255,255,255,0.25);padding:16px;">No logs yet — add your first entry above.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <!-- ── END EXPOSURE TRACKER ──────────────────────────────────────── -->
+
+  </div>
+</section>
+
+<!-- VANTA -->
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  VANTA.GLOBE({
+    el: "#vanta-bg",
+    mouseControls: true,
+    touchControls: true,
+    gyroControls: false,
+    color: 0x00d9ff,
+    backgroundColor: 0x04070d,
+    scale: 1.5
+  });
+});
+</script>
+
+<!-- ✅ FORECAST CHART — label updated dynamically -->
+<script>
+const ctx = document.getElementById('aqiChart').getContext('2d');
+const forecastData = {{ aqi_forecast|tojson }};
+const daysCount = forecastData.days_count || forecastData.labels.length;
+const barColors = forecastData.values.map(v => {
+  if (v <= 50)  return 'rgba(0,200,100,0.85)';
+  else if (v <= 100) return 'rgba(255,220,0,0.85)';
+  else if (v <= 200) return 'rgba(255,140,0,0.85)';
+  else return 'rgba(255,50,50,0.85)';
+});
+new Chart(ctx, {
+  type: 'bar',
+  data: {
+    labels: forecastData.labels,
+    datasets: [{
+      label: daysCount + '-Day AQI Forecast',   // ✅ dynamic label
+      data: forecastData.values,
+      backgroundColor: barColors,
+      borderRadius: 8
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { labels: { color: '#ccc' } } },
+    scales: {
+      x: { ticks: { color: '#aaa' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+      y: {
+        ticks: { color: '#aaa' },
+        grid: { color: 'rgba(255,255,255,0.05)' },
+        title: { display: true, text: 'AQI', color: '#aaa' }
+      }
+    }
+  }
+});
+</script>
+
+<!-- HISTORICAL CHART -->
+<script>
+const hctx = document.getElementById('historyChart').getContext('2d');
+const histData = {{ aqi_historical|tojson }};
+new Chart(hctx, {
+  type: 'line',
+  data: {
+    labels: histData.labels,
+    datasets: [
+      { label: 'Today', data: histData.today, borderColor: '#00d9ff', backgroundColor: 'rgba(0,217,255,0.08)', tension: 0.4, fill: true, pointRadius: 2 },
+      { label: 'Last Week', data: histData.last_week, borderColor: '#ff6b6b', backgroundColor: 'rgba(255,107,107,0.08)', tension: 0.4, fill: true, borderDash: [5,5], pointRadius: 2 }
+    ]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { labels: { color: '#ccc' } }, tooltip: { mode: 'index', intersect: false } },
+    scales: {
+      x: { ticks: { color: '#aaa', maxTicksLimit: 6 }, grid: { color: 'rgba(255,255,255,0.05)' } },
+      y: { ticks: { color: '#aaa' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+    }
+  }
+});
+</script>
+
+<!-- POLLUTANT CHART -->
+<script>
+const pctx = document.getElementById('pollutantChart').getContext('2d');
+new Chart(pctx, {
+  type: 'doughnut',
+  data: {
+    labels: ['PM2.5', 'PM10', 'NO₂', 'CO (÷10)', 'O₃', 'SO₂'],
+    datasets: [{
+      data: [ {{ data.pm25 }}, {{ data.pm10 }}, {{ data.no2 }}, {{ (data.co/10)|round(2) }}, {{ data.o3 }}, {{ data.so2 }} ],
+      backgroundColor: ['rgba(255,99,132,0.85)','rgba(255,165,0,0.85)','rgba(54,162,235,0.85)','rgba(153,102,255,0.85)','rgba(0,217,255,0.85)','rgba(255,206,86,0.85)'],
+      borderWidth: 2, borderColor: 'rgba(255,255,255,0.1)'
+    }]
+  },
+  options: {
+    responsive: true, cutout: '65%',
+    plugins: {
+      legend: { position: 'right', labels: { color: '#ccc', padding: 15 } },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw} µg/m³` } }
+    }
+  }
+});
+</script>
+
+<!-- 30-DAY MINI TREND CHART -->
+{% if hist_summary and hist_summary.aqi_trend_labels is defined %}
+<script>
+(function() {
+  var tctx = document.getElementById('miniTrendChart');
+  if (!tctx) return;
+  var trendLabels = {{ hist_summary.aqi_trend_labels|tojson }};
+  var trendValues = {{ hist_summary.aqi_trend_values|tojson }};
+  var trendColors = trendValues.map(v =>
+    v <= 50 ? 'rgba(74,222,128,0.9)' :
+    v <= 100 ? 'rgba(251,191,36,0.9)' :
+    v <= 150 ? 'rgba(249,115,22,0.9)' : 'rgba(239,68,68,0.9)'
+  );
+  new Chart(tctx.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: trendLabels,
+      datasets: [{
+        label: 'Daily AQI',
+        data: trendValues,
+        backgroundColor: trendColors,
+        borderRadius: 4,
+        borderSkipped: false
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ' AQI: ' + ctx.raw } }
+      },
+      scales: {
+        x: { ticks: { color: 'rgba(255,255,255,0.3)', font: { size: 9 }, maxTicksLimit: 10 }, grid: { display: false } },
+        y: { ticks: { color: 'rgba(255,255,255,0.3)', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.05)' } }
+      }
+    }
+  });
+})();
+</script>
+{% endif %}
+
+<!-- HEATMAP SCRIPT -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var map = L.map('aqiMap').setView([22.9734, 78.6569], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+  var cityData = {{ city_map_data|tojson }};
+  cityData.forEach(city => {
+    let color = city.aqi <= 50 ? "green" : city.aqi <= 100 ? "yellow" : city.aqi <= 200 ? "orange" : "red";
+    L.circleMarker([city.lat, city.lon], { radius: 10, fillColor: color, color: color, fillOpacity: 0.8 })
+     .addTo(map).bindPopup(`<b>${city.name}</b><br>AQI: ${city.aqi}`);
+  });
+});
+</script>
+
+<!-- ── AQI DIAL GAUGE ANIMATION ─────────────────────── -->
+<script>
+(function() {
+  const aqi = {{ data.aqi }};
+  const maxAqi = 300;
+  const arcLen = 251.3;
+  const pct = Math.min(aqi, maxAqi) / maxAqi;
+
+  let color, badgeBg, badgeBorder, badgeColor, label;
+  if      (aqi <= 50)  { color='#4ade80'; label='Good';           badgeBg='rgba(74,222,128,0.12)';  badgeBorder='rgba(74,222,128,0.3)';  badgeColor='#4ade80'; }
+  else if (aqi <= 100) { color='#fbbf24'; label='Moderate';       badgeBg='rgba(251,191,36,0.12)';  badgeBorder='rgba(251,191,36,0.3)';  badgeColor='#fbbf24'; }
+  else if (aqi <= 150) { color='#f97316'; label='Unhealthy*';     badgeBg='rgba(249,115,22,0.12)';  badgeBorder='rgba(249,115,22,0.3)';  badgeColor='#f97316'; }
+  else if (aqi <= 200) { color='#ef4444'; label='Unhealthy';      badgeBg='rgba(239,68,68,0.12)';   badgeBorder='rgba(239,68,68,0.3)';   badgeColor='#ef4444'; }
+  else if (aqi <= 250) { color='#c084fc'; label='Very Unhealthy'; badgeBg='rgba(192,132,252,0.12)'; badgeBorder='rgba(192,132,252,0.3)'; badgeColor='#c084fc'; }
+  else                 { color='#f43f5e'; label='Hazardous';      badgeBg='rgba(244,63,94,0.12)';   badgeBorder='rgba(244,63,94,0.3)';   badgeColor='#f43f5e'; }
+
+  const fill = document.getElementById('gaugeFill');
+  if (fill) {
+    fill.style.stroke = color;
+    setTimeout(() => { fill.style.strokeDashoffset = arcLen * (1 - pct); }, 60);
+  }
+  const needle = document.getElementById('gaugeNeedle');
+  if (needle) {
+    const deg = -90 + pct * 180;
+    setTimeout(() => { needle.style.transform = `rotate(${deg}deg)`; }, 60);
+  }
+  const valEl = document.getElementById('gaugeVal');
+  if (valEl) valEl.setAttribute('fill', color);
+
+  const badge = document.getElementById('gaugeBadge');
+  if (badge) {
+    badge.style.background = badgeBg;
+    badge.style.border = `1px solid ${badgeBorder}`;
+    badge.style.color = badgeColor;
+    badge.textContent = label;
+  }
+})();
+</script>
+
+<!-- ── OUTDOOR ACTIVITY ADVISOR ───────────────────────── -->
+<script>
+(function() {
+  const aqi  = {{ data.aqi }};
+  const temp = {{ data.temperature }};
+  const wind = {{ data.wind_speed }};
+  const rain = "{{ rain_prediction }}".toLowerCase();
+  const hasRain = rain.includes('rain') || rain.includes('shower') || rain.includes('yes') || rain.includes('likely');
+  const windKph = wind * 3.6;
+
+  function score(aqiW, tempW, windW, rainW) {
+    let s = 100;
+    if      (aqi > 200) s -= aqiW * 1.0;
+    else if (aqi > 150) s -= aqiW * 0.75;
+    else if (aqi > 100) s -= aqiW * 0.45;
+    else if (aqi > 50)  s -= aqiW * 0.15;
+    if      (temp > 42) s -= tempW * 1.0;
+    else if (temp > 38) s -= tempW * 0.7;
+    else if (temp > 35) s -= tempW * 0.4;
+    else if (temp > 32) s -= tempW * 0.15;
+    if      (windKph > 50) s -= windW * 1.0;
+    else if (windKph > 35) s -= windW * 0.6;
+    else if (windKph > 20) s -= windW * 0.25;
+    if (hasRain) s -= rainW;
+    return Math.max(0, Math.round(s));
+  }
+
+  const activities = [
+    { icon:'🏃', name:'Running',      tip:'Outdoor jogging or morning run',    s: score(50,40,20,30) },
+    { icon:'🚴', name:'Cycling',      tip:'Bike ride, commute or leisure',      s: score(45,35,40,30) },
+    { icon:'🧘', name:'Yoga / Walk',  tip:'Light outdoor yoga or a brisk walk', s: score(30,25,10,20) },
+    { icon:'⚽', name:'Team Sports',  tip:'Football, cricket or outdoor play',  s: score(50,40,15,35) },
+    { icon:'🏊', name:'Swimming',     tip:'Outdoor pool or water sports',       s: score(10,20,10,40) },
+    { icon:'🧗', name:'Hiking',       tip:'Trail walk or nature trekking',      s: score(60,45,25,35) },
+  ];
+
+  function statusOf(s) {
+    if (s >= 75) return { label:'✅ Great',   color:'#4ade80' };
+    if (s >= 50) return { label:'⚠️ Caution', color:'#fbbf24' };
+    if (s >= 25) return { label:'🚫 Risky',   color:'#f97316' };
+    return             { label:'❌ Avoid',    color:'#ef4444' };
+  }
+
+  const overall = Math.round(activities.reduce((a,x) => a + x.s, 0) / activities.length);
+  const ov = statusOf(overall);
+
+  let tip = '';
+  if      (aqi > 200)  tip += '🌫 Air quality is very poor — limit all outdoor time. ';
+  else if (aqi > 100)  tip += '😷 Wear a mask for extended outdoor activity. ';
+  if      (temp > 40)  tip += '🔥 Extreme heat — stay hydrated, avoid midday sun. ';
+  else if (temp > 36)  tip += '☀️ High heat — best to exercise before 8 AM or after 6 PM. ';
+  if (hasRain)         tip += '🌧 Rain expected — carry an umbrella and choose covered routes. ';
+  if (windKph > 35)    tip += '💨 Strong winds — avoid open terrain. ';
+  if (!tip)            tip  = '🌿 Conditions look reasonable today. Stay hydrated and enjoy outdoor activities in moderation.';
+
+  const el = document.getElementById('outdoorAdvisor');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="outdoor-advisor-header">
+      <h3>🏃 Outdoor Activity Advisor</h3>
+      <div class="oa-score-pill" style="background:${ov.color}18;border:1px solid ${ov.color}44;color:${ov.color}">
+        ${ov.label} &nbsp;·&nbsp; Score ${overall}/100
+      </div>
+    </div>
+    <div class="oa-activities">
+      ${activities.map(a => {
+        const st = statusOf(a.s);
+        return `<div class="oa-card">
+          <div class="oa-icon">${a.icon}</div>
+          <div class="oa-info">
+            <h4>${a.name}</h4>
+            <p>${a.tip}</p>
+            <div class="oa-status" style="color:${st.color}">${st.label}</div>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+    <div class="oa-tip">💡 ${tip}</div>
+  `;
+})();
+</script>
+
+<!-- AI CHATBOT -->
+<div class="chat-bubble" onclick="toggleChat()" title="Ask EcoWatch AI">
+  🤖
+</div>
+
+<div class="chat-window" id="chatWindow">
+  <div class="chat-header">
+    <span>🌍 EcoWatch AI Assistant</span>
+    <button onclick="toggleChat()" class="chat-close">✕</button>
+  </div>
+  <div class="chat-messages" id="chatMessages">
+    <div class="chat-msg bot">
+      👋 Hi! I'm your EcoWatch AI assistant. Ask me anything about air quality, health risks, or pollution in <b>{{ city }}</b>!
+    </div>
+  </div>
+  <div class="chat-input-row">
+    <input type="text" id="chatInput" placeholder="Ask about air quality..." onkeydown="if(event.key==='Enter') sendMessage()" />
+    <button onclick="sendMessage()" class="chat-send">Send</button>
+  </div>
+</div>
+
+<script>
+const cityName = "{{ city }}";
+const aqiData = {
+  aqi: {{ data.aqi }},
+  temperature: {{ data.temperature }},
+  humidity: {{ data.humidity }},
+  wind_speed: {{ data.wind_speed }},
+  pm25: {{ data.pm25 }},
+  pm10: {{ data.pm10 }},
+  no2: {{ data.no2 }},
+  co: {{ data.co }}
+};
+
+function toggleChat() {
+  const win = document.getElementById('chatWindow');
+  win.style.display = win.style.display === 'flex' ? 'none' : 'flex';
+}
+
+function sendMessage() {
+  const input = document.getElementById('chatInput');
+  const msg = input.value.trim();
+  if (!msg) return;
+
+  addMessage(msg, 'user');
+  input.value = '';
+  addMessage('⏳ Thinking...', 'bot', 'typing');
+
+  fetch('/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: msg, city: cityName, aqi_data: aqiData })
+  })
+  .then(r => r.json())
+  .then(data => {
+    removeTyping();
+    addMessage(data.reply, 'bot');
+  })
+  .catch(() => {
+    removeTyping();
+    addMessage('Sorry, something went wrong. Please try again.', 'bot');
+  });
+}
+
+function addMessage(text, sender, id = '') {
+  const div = document.createElement('div');
+  div.className = `chat-msg ${sender}`;
+  if (id) div.id = id;
+  div.innerHTML = text;
+  const messages = document.getElementById('chatMessages');
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function removeTyping() {
+  const t = document.getElementById('typing');
+  if (t) t.remove();
+}
+
+// ── BREATHING EXERCISE MODE ───────────────────────────────────────────────────
+(function() {
+  // ---- State ----
+  const PRESETS = {
+    'Box 4-4-4-4':   { phases: ['Inhale','Hold','Exhale','Hold'],   durations: [4,4,4,4] },
+    'Calm 4-7-8':    { phases: ['Inhale','Hold','Exhale',''],        durations: [4,7,8,0] },
+    'Energise 6-2-6':{ phases: ['Inhale','Hold','Exhale',''],        durations: [6,2,6,0] },
+  };
+  let currentPreset  = PRESETS['Box 4-4-4-4'];
+  let isRunning      = false;
+  let phaseIdx       = 0;    // 0=inhale,1=hold,2=exhale,3=hold
+  let phaseRemaining = 0;
+  let cyclesDone     = 0;
+  let sessionSeconds = 0;
+  let sessionsToday  = parseInt(localStorage.getItem('breatheSessions') || '0');
+  let rafId          = null;
+  let lastTick       = null;
+  let phaseAccum     = 0;    // fractional seconds accumulator
+
+  const TOTAL_CYCLES = 5;
+  const CIRCUMFERENCE = 590.6; // 2π × 94
+
+  // ---- DOM ----
+  const circle      = document.getElementById('breatheCircle');
+  const arc         = document.getElementById('breatheArc');
+  const bcPhase     = document.getElementById('bcPhase');
+  const bcCount     = document.getElementById('bcCount');
+  const phaseName   = document.getElementById('breathePhaseName');
+  const sessionTime = document.getElementById('breatheSessionTime');
+  const actionBtn    = document.getElementById('breatheActionBtn');
+  const restartBtn   = document.getElementById('breatheRestartBtn');
+  const sessionCount= document.getElementById('breatheSessionCount');
+  const dots        = Array.from({length:5}, (_,i) => document.getElementById('bd'+i));
+
+  if (!circle) return; // widget not rendered (AQI ≤ 100)
+
+  // Initialise session count display
+  if (sessionCount) sessionCount.textContent = sessionsToday;
+
+  // ---- Public helpers called from inline HTML ----
+  window.toggleBreathe = function() {
+    const body = document.getElementById('breatheBody');
+    const btn  = document.getElementById('breatheToggleBtn');
+    if (!body) return;
+    body.classList.toggle('active');
+    btn.textContent = body.classList.contains('active') ? '▾ Hide' : '▸ Start Session';
+  };
+
+  window.selectPreset = function(el, name, _durations) {
+    document.querySelectorAll('.breathe-preset-btn').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+    currentPreset = PRESETS[name];
+    if (isRunning) stopBreathing();
+    reset();
+  };
+
+  window.toggleBreathing = function() {
+    if (isRunning) stopBreathing(); else startBreathing();
+  };
+
+  window.restartBreathing = function() {
+    if (rafId) cancelAnimationFrame(rafId);
+    isRunning = false;
+    reset();
+  };
+
+  // ---- Core logic ----
+  function startBreathing() {
+    isRunning      = true;
+    phaseIdx       = 0;
+    phaseAccum     = 0;
+    phaseRemaining = currentPreset.durations[0];
+    lastTick       = performance.now();
+    actionBtn.textContent = '⏸ Pause';
+    actionBtn.classList.add('running');
+    restartBtn.classList.add('visible');
+    phaseName.textContent = currentPreset.phases[0];
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function stopBreathing() {
+    isRunning = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    actionBtn.textContent = '▶ Resume';
+    actionBtn.classList.remove('running');
+    restartBtn.classList.add('visible');
+    phaseName.textContent = 'Paused — resume or restart';
+  }
+
+  function reset() {
+    cyclesDone = 0; sessionSeconds = 0; phaseIdx = 0; phaseAccum = 0;
+    bcPhase.textContent = 'Ready'; bcCount.textContent = '—';
+    phaseName.textContent = 'Press Start to begin';
+    sessionTime.textContent = '0:00';
+    arc.style.strokeDashoffset = CIRCUMFERENCE;
+    setCircleScale(1); setCircleGlow(0);
+    dots.forEach(d => d.classList.remove('done'));
+    actionBtn.textContent = '▶ Start';
+    actionBtn.classList.remove('running');
+    restartBtn.classList.remove('visible');
+  }
+
+  function tick(now) {
+    if (!isRunning) return;
+    const delta = (now - lastTick) / 1000;  // seconds elapsed
+    lastTick = now;
+    sessionSeconds += delta;
+
+    // Update session timer
+    const m = Math.floor(sessionSeconds / 60);
+    const s = Math.floor(sessionSeconds % 60);
+    sessionTime.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+
+    phaseAccum += delta;
+    const phaseDur = currentPreset.durations[phaseIdx];
+
+    // Progress arc for current phase
+    const progress  = Math.min(phaseAccum / phaseDur, 1);
+    const offset    = CIRCUMFERENCE * (1 - progress);
+    arc.style.strokeDashoffset = offset;
+
+    // Countdown integer
+    const remaining = Math.max(Math.ceil(phaseDur - phaseAccum), 0);
+    bcCount.textContent  = remaining;
+    bcPhase.textContent  = currentPreset.phases[phaseIdx] || '';
+    phaseName.textContent= currentPreset.phases[phaseIdx] || '';
+
+    // Visual: scale circle based on phase
+    applyPhaseVisuals(phaseIdx, progress);
+
+    if (phaseAccum >= phaseDur) {
+      // advance phase
+      phaseAccum = 0;
+      phaseIdx++;
+
+      // skip zero-duration phases (e.g., 4-7-8 has no 4th hold)
+      while (phaseIdx < currentPreset.durations.length && currentPreset.durations[phaseIdx] === 0) {
+        phaseIdx++;
+      }
+
+      if (phaseIdx >= currentPreset.durations.length) {
+        // completed one full cycle
+        phaseIdx = 0;
+        cyclesDone++;
+        if (cyclesDone <= TOTAL_CYCLES && dots[cyclesDone-1]) {
+          dots[cyclesDone-1].classList.add('done');
+        }
+        if (cyclesDone >= TOTAL_CYCLES) {
+          finishSession();
+          return;
+        }
+      }
+    }
+
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function applyPhaseVisuals(idx, progress) {
+    const phaseNames = currentPreset.phases;
+    const phase = (phaseNames[idx] || '').toLowerCase();
+    let scale = 1, glowAlpha = 0.3, strokeColor = '#a78bfa';
+
+    if (phase === 'inhale') {
+      scale      = 1 + 0.38 * progress;   // expand 1→1.38
+      glowAlpha  = 0.2 + 0.5 * progress;
+      strokeColor= '#a78bfa';
+    } else if (phase === 'exhale') {
+      scale      = 1.38 - 0.38 * progress; // shrink 1.38→1
+      glowAlpha  = 0.7 - 0.5 * progress;
+      strokeColor= '#7dd3fc';
+      arc.style.stroke = strokeColor;
+    } else if (phase === 'hold') {
+      scale      = idx === 1 ? 1.38 : 1;   // hold after inhale = big; hold after exhale = small
+      glowAlpha  = idx === 1 ? 0.7  : 0.2;
+      strokeColor= '#fbbf24';
+    }
+
+    arc.style.stroke = strokeColor;
+    setCircleScale(scale);
+    setCircleGlow(glowAlpha);
+  }
+
+  function setCircleScale(s) {
+    if (circle) circle.style.transform = `scale(${s})`;
+    if (circle) circle.style.transition = 'transform 1s linear';
+  }
+
+  function setCircleGlow(alpha) {
+    if (circle) circle.style.boxShadow =
+      `0 0 0 ${Math.round(alpha*40)}px rgba(139,92,246,${alpha.toFixed(2)}),`+
+      `0 0 ${Math.round(alpha*60)}px rgba(139,92,246,${(alpha*0.5).toFixed(2)})`;
+  }
+
+  function finishSession() {
+    isRunning = false;
+    sessionsToday++;
+    try { localStorage.setItem('breatheSessions', sessionsToday); } catch(e){}
+    if (sessionCount) sessionCount.textContent = sessionsToday;
+    actionBtn.textContent = '✅ Session Complete!';
+    actionBtn.classList.remove('running');
+    phaseName.textContent = '🎉 Great job! You completed 5 cycles.';
+    circle.style.transform = 'scale(1)';
+    circle.style.boxShadow = '0 0 0 20px rgba(74,222,128,0.25), 0 0 40px rgba(74,222,128,0.15)';
+    arc.style.stroke = '#4ade80';
+    arc.style.strokeDashoffset = '0';
+    bcPhase.textContent = 'Done';
+    bcCount.textContent = '✓';
+
+    // Auto-reset after 3s so they can start again
+    setTimeout(() => { reset(); }, 3000);
+  }
+})(); // ── END BREATHING EXERCISE IIFE ──────────────────────────────────────────
+
+// ── POLLUTION EXPOSURE TRACKER ────────────────────────────────────────────────
+let expChartInstance = null;
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('expDate').value = new Date().toISOString().split('T')[0];
+  loadWeekExposure();
+});
+
+function updateDuration() {
+  const from = document.getElementById('expTimeFrom').value;
+  const to   = document.getElementById('expTimeTo').value;
+  const preview = document.getElementById('expDurationPreview');
+  if (!from || !to) { preview.textContent = ''; return; }
+
+  const [fh, fm] = from.split(':').map(Number);
+  const [th, tm] = to.split(':').map(Number);
+  const totalMins = (th * 60 + tm) - (fh * 60 + fm);
+
+  if (totalMins <= 0) {
+    preview.style.color = '#ff6b6b';
+    preview.textContent = '⚠ "To" time must be after "From" time.';
+  } else {
+    const hrs  = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    const label = hrs > 0 && mins > 0 ? `${hrs}h ${mins}m`
+                : hrs > 0 ? `${hrs}h` : `${mins}m`;
+    preview.style.color = 'rgba(0,217,255,0.7)';
+    preview.textContent = `⏱ Duration: ${label} (${(totalMins/60).toFixed(2)} hrs)`;
+  }
+}
+
+async function logExposure() {
+  const date     = document.getElementById('expDate').value;
+  const fromTime = document.getElementById('expTimeFrom').value;
+  const toTime   = document.getElementById('expTimeTo').value;
+  const activity = document.getElementById('expActivity').value;
+  const msg      = document.getElementById('expMsg');
+
+  if (!date) {
+    msg.style.color = '#ff6b6b';
+    msg.textContent = '⚠ Please select a date.';
+    return;
+  }
+  if (!fromTime || !toTime) {
+    msg.style.color = '#ff6b6b';
+    msg.textContent = '⚠ Please set both From and To times.';
+    return;
+  }
+
+  const [fh, fm] = fromTime.split(':').map(Number);
+  const [th, tm] = toTime.split(':').map(Number);
+  const totalMins = (th * 60 + tm) - (fh * 60 + fm);
+
+  if (totalMins <= 0) {
+    msg.style.color = '#ff6b6b';
+    msg.textContent = '⚠ "To" time must be after "From" time.';
+    return;
+  }
+
+  const hours = parseFloat((totalMins / 60).toFixed(4));
+
+  msg.style.color = '#00d9ff';
+  msg.textContent = '⏳ Saving…';
+
+  try {
+    const res = await fetch('/api/exposure/log', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date, hours, activity, city: cityName, time_from: fromTime, time_to: toTime })
+    });
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch(e) {
+      msg.style.color='#ff6b6b';
+      msg.textContent='⚠ Server error (session may have expired). Please reload the page.';
+      return;
+    }
+    if (!res.ok || data.error) {
+      msg.style.color = '#ff6b6b';
+      if (res.status === 401 || res.redirected) {
+        msg.textContent = '⚠ Session expired — please reload the page and log in again.';
+      } else {
+        msg.textContent = '⚠ ' + (data.error || 'Server error ' + res.status);
+      }
+      return;
+    }
+    const remaining = data.logs_remaining ?? '?';
+    const logNum    = data.log_number ?? data.logs_today;
+    msg.style.color = '#4ade80';
+    msg.textContent = `✅ Log #${logNum} saved (${fromTime}–${toTime}) — ${data.exposure} µg PM2.5 inhaled. ${remaining} slot${remaining===1?'':'s'} left today.`;
+    document.getElementById('expTimeFrom').value = '';
+    document.getElementById('expTimeTo').value   = '';
+    document.getElementById('expDurationPreview').textContent = '';
+    loadWeekExposure();
+  } catch(e) {
+    msg.style.color='#ff6b6b'; msg.textContent='⚠ Network error: '+e.message;
+  }
+}
+
+async function deleteExposure(logId) {
+  await fetch('/api/exposure/delete/'+logId, { method: 'DELETE', credentials: 'same-origin' });
+  loadWeekExposure();
+}
+
+async function loadWeekExposure() {
+  try {
+    const res = await fetch('/api/exposure/week', { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch(e) {
+      const badge = document.getElementById('expRiskBadge');
+      if (badge) { badge.textContent = 'Session expired — please reload'; badge.style.color = '#ff6b6b'; }
+      return;
+    }
+    // If session expired the server returns {error:'not_logged_in'} with 200 — show empty state gracefully
+    if (data.error) {
+      renderExposureSummary({ logs: [], total_exposure: 0, total_hours: 0, risk_level: 'low' });
+      renderExposureChart([]);
+      renderExposureTable([]);
+      return;
+    }
+    renderExposureSummary(data);
+    renderExposureChart(data.logs);
+    renderExposureTable(data.logs);
+  } catch(e) {
+    const badge = document.getElementById('expRiskBadge');
+    if (badge) { badge.textContent = 'Could not load data'; badge.style.color = '#ff6b6b'; }
+  }
+}
+
+function renderExposureSummary(data) {
+  document.getElementById('expTotalHours').textContent = (data.total_hours || 0) + 'h';
+  document.getElementById('expTotalUg').textContent    = (data.total_exposure || 0).toLocaleString();
+  document.getElementById('expDaysLogged').textContent = (data.logs || []).length;
+  const logs = data.logs || [];
+  const avgPm = logs.length
+    ? (logs.reduce((s,r) => s + (r.pm25 || 0), 0) / logs.length).toFixed(1) : '—';
+  document.getElementById('expAvgPm25').textContent = avgPm;
+
+  // Update daily counter for today
+  const today = new Date().toISOString().split('T')[0];
+  const todayCount = (data.day_counts && data.day_counts[today]) || 0;
+  const todayEl = document.getElementById('expTodayCount');
+  if (todayEl) todayEl.textContent = todayCount;
+
+  // Update slot dots (10 circles showing used/free)
+  const dotsEl = document.getElementById('expSlotDots');
+  if (dotsEl) {
+    dotsEl.innerHTML = Array.from({length:10}, (_,i) => {
+      const used = i < todayCount;
+      const color = used ? '#00d9ff' : 'rgba(255,255,255,0.1)';
+      const border = used ? '#00d9ff' : 'rgba(255,255,255,0.2)';
+      return `<div style="width:10px;height:10px;border-radius:50%;background:${color};border:1.5px solid ${border};transition:background 0.3s;" title="Log ${i+1}${used?' (used)':' (available)'}"></div>`;
+    }).join('');
+  }
+
+  // Disable log button if today's limit reached
+  const logBtn = document.querySelector('[onclick="logExposure()"]');
+  if (logBtn) {
+    if (todayCount >= 10) {
+      logBtn.disabled = true;
+      logBtn.style.opacity = '0.4';
+      logBtn.style.cursor = 'not-allowed';
+      logBtn.title = 'Daily limit of 10 logs reached';
+    } else {
+      logBtn.disabled = false;
+      logBtn.style.opacity = '1';
+      logBtn.style.cursor = 'pointer';
+      logBtn.title = '';
+    }
+  }
+
+  const badge   = document.getElementById('expRiskBadge');
+  const riskMap = {
+    low:      { text:'✅ Low Risk',      bg:'rgba(74,222,128,0.15)',  color:'#4ade80', border:'rgba(74,222,128,0.3)' },
+    moderate: { text:'⚠ Moderate Risk', bg:'rgba(251,191,36,0.15)', color:'#fbbf24', border:'rgba(251,191,36,0.3)' },
+    high:     { text:'🔴 High Risk',     bg:'rgba(239,68,68,0.15)',  color:'#ef4444', border:'rgba(239,68,68,0.3)' },
+  };
+  const r = riskMap[data.risk_level] || riskMap.low;
+  badge.textContent       = r.text;
+  badge.style.background  = r.bg;
+  badge.style.color       = r.color;
+  badge.style.border      = '1px solid '+r.border;
+}
+
+function renderExposureChart(logs) {
+  const canvas = document.getElementById('expChart');
+  if (!canvas) return;
+  const sorted   = [...logs].reverse();
+  const labels   = sorted.map(r => r.log_date.slice(5));
+  const hoursArr = sorted.map(r => r.hours_outdoors);
+  const ugArr    = sorted.map(r => r.exposure_ug);
+
+  if (expChartInstance) expChartInstance.destroy();
+  expChartInstance = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        { label:'Hours Outdoors', data:hoursArr, backgroundColor:'rgba(0,217,255,0.55)', borderRadius:5, yAxisID:'yHours' },
+        { label:'PM2.5 Inhaled (µg)', data:ugArr, backgroundColor:'rgba(255,107,107,0.55)', borderRadius:5, yAxisID:'yUg' }
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins: { legend:{ labels:{ color:'rgba(255,255,255,0.55)', font:{size:11} } }, tooltip:{ mode:'index', intersect:false } },
+      scales: {
+        x:      { ticks:{ color:'rgba(255,255,255,0.35)', font:{size:10} }, grid:{ display:false } },
+        yHours: { position:'left',  ticks:{ color:'#00d9ff', font:{size:10} }, grid:{ color:'rgba(255,255,255,0.05)' }, title:{ display:true, text:'Hours', color:'#00d9ff', font:{size:10} } },
+        yUg:    { position:'right', ticks:{ color:'#ff6b6b', font:{size:10} }, grid:{ display:false }, title:{ display:true, text:'µg PM2.5', color:'#ff6b6b', font:{size:10} } },
+      }
+    }
+  });
+}
+
+function renderExposureTable(logs) {
+  const tbody = document.getElementById('expTableBody');
+  if (!logs.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:rgba(255,255,255,0.25);padding:16px;">No logs yet — add your first entry above.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = logs.map(r => {
+    const risk = r.exposure_ug > 200 ? '#ef4444' : r.exposure_ug > 100 ? '#fbbf24' : '#4ade80';
+    const logLabel = r.log_number || '#';
+    const timeRange = (r.time_from && r.time_to)
+      ? `<span style="color:rgba(0,217,255,0.8);font-weight:600;">${r.time_from}</span><span style="color:rgba(255,255,255,0.3);margin:0 4px;">→</span><span style="color:rgba(0,217,255,0.8);font-weight:600;">${r.time_to}</span>`
+      : '<span style="color:rgba(255,255,255,0.25);">—</span>';
+    return `<tr style="border-top:1px solid rgba(255,255,255,0.05);">
+      <td style="padding:7px 8px;color:rgba(255,255,255,0.7);">${r.log_date}</td>
+      <td style="padding:7px 8px;text-align:center;">
+        <span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:rgba(0,217,255,0.08);border:1px solid rgba(0,217,255,0.2);color:#00d9ff;">#${logLabel}</span>
+      </td>
+      <td style="padding:7px 8px;color:rgba(255,255,255,0.5);">${r.city}</td>
+      <td style="padding:7px 8px;font-size:12px;">${timeRange}</td>
+      <td style="padding:7px 8px;text-align:right;color:#00d9ff;font-weight:600;">${r.hours_outdoors}h</td>
+      <td style="padding:7px 8px;text-align:right;color:rgba(255,255,255,0.55);">${r.pm25}</td>
+      <td style="padding:7px 8px;text-align:right;font-weight:700;color:${risk};">${r.exposure_ug}</td>
+      <td style="padding:7px 8px;text-align:center;">
+        <button onclick="deleteExposure(${r.id})" style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#ef4444;border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;">✕</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+</script>
+
+<!-- ══════════════════════════════════════════════════════════════════
+     THREE FEATURE MODALS
+═══════════════════════════════════════════════════════════════════ -->
+<style>
+.eco-modal-overlay {
+  display:none;position:fixed;inset:0;z-index:99999;
+  background:rgba(0,0,0,0.65);backdrop-filter:blur(6px);
+  align-items:center;justify-content:center;padding:20px;
+}
+.eco-modal-overlay.active { display:flex; }
+.eco-modal {
+  background:#0b1120;border:1px solid rgba(0,217,255,0.12);
+  border-radius:20px;width:100%;max-width:680px;max-height:88vh;
+  overflow-y:auto;position:relative;
+  box-shadow:0 24px 80px rgba(0,0,0,0.6);
+  animation:modalIn 0.28s cubic-bezier(.4,0,.2,1);
+}
+@keyframes modalIn {
+  from{opacity:0;transform:translateY(22px) scale(0.97)}
+  to  {opacity:1;transform:translateY(0)    scale(1)}
+}
+.eco-modal-head {
+  padding:20px 24px 16px;
+  border-bottom:1px solid rgba(255,255,255,0.06);
+  display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;background:#0b1120;z-index:2;
+}
+.eco-modal-head h2 { margin:0;font-size:16px;font-weight:800;color:#fff; }
+.eco-modal-close {
+  background:rgba(255,255,255,0.06);border:none;color:rgba(255,255,255,0.5);
+  font-size:18px;width:32px;height:32px;border-radius:50%;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:background 0.18s;
+}
+.eco-modal-close:hover{background:rgba(255,80,80,0.18);color:#f87171;}
+.eco-modal-body { padding:22px 24px; }
+
+/* Safe-hours grid */
+.sh-grid {
+  display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:16px 0;
+}
+.sh-cell {
+  border-radius:8px;padding:7px 3px;text-align:center;cursor:default;
+  transition:transform 0.15s;
+}
+.sh-cell:hover{transform:scale(1.08);}
+.sh-cell .sh-hr  {font-size:10px;color:rgba(255,255,255,0.4);font-weight:600;}
+.sh-cell .sh-val {font-size:12px;font-weight:800;margin-top:3px;}
+
+/* AQI Alerts sliders */
+.aqa-row {margin-bottom:20px;}
+.aqa-label {font-size:12px;font-weight:700;color:rgba(255,255,255,0.55);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:8px;}
+.aqa-slider {width:100%;accent-color:#00d9ff;}
+.aqa-val {font-size:18px;font-weight:800;color:#00d9ff;margin-left:10px;}
+
+/* Commute cards */
+.cc-card {
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 16px;border-radius:14px;margin-bottom:10px;
+  border:1px solid rgba(255,255,255,0.07);background:rgba(255,255,255,0.025);
+  transition:border-color 0.2s;
+}
+.cc-card:hover{border-color:rgba(0,217,255,0.18);}
+.cc-card.best-route{border-color:rgba(74,222,128,0.3);background:rgba(74,222,128,0.04);}
+.cc-city {font-size:14px;font-weight:700;color:#fff;}
+.cc-aqi  {font-size:22px;font-weight:800;}
+.cc-rec  {font-size:11px;font-weight:600;margin-top:3px;}
+
+/* spinner */
+.eco-spin {display:inline-block;width:22px;height:22px;border:2.5px solid rgba(0,217,255,0.2);border-top-color:#00d9ff;border-radius:50%;animation:spin 0.8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+
+<!-- MODAL 1: Safe Hours Planner -->
+<div class="eco-modal-overlay" id="safeHoursModal">
+  <div class="eco-modal">
+    <div class="eco-modal-head" style="border-color:rgba(74,222,128,0.15);">
+      <h2>🕐 Daily Safe-Hours Planner</h2>
+      <button class="eco-modal-close" onclick="closeToolModal('safeHours')">✕</button>
+    </div>
+    <div class="eco-modal-body">
+      <p style="font-size:13px;color:rgba(255,255,255,0.45);margin:0 0 14px;line-height:1.6;">
+        See which hours of the day are safe for outdoor activity based on predicted AQI patterns.
+      </p>
+      <div id="shLoading" style="text-align:center;padding:30px 0;"><span class="eco-spin"></span></div>
+      <div id="shContent" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <div>
+            <span style="font-size:11px;color:rgba(255,255,255,0.35);font-weight:600;text-transform:uppercase;letter-spacing:0.8px;">Best Window</span>
+            <div id="shBestWindow" style="font-size:20px;font-weight:800;color:#4ade80;"></div>
+          </div>
+          <div style="text-align:right;">
+            <span style="font-size:11px;color:rgba(255,255,255,0.35);font-weight:600;text-transform:uppercase;letter-spacing:0.8px;">Safe Hours Today</span>
+            <div id="shSafeCount" style="font-size:20px;font-weight:800;color:#00d9ff;"></div>
+          </div>
+        </div>
+        <!-- Legend -->
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+          <span style="font-size:11px;font-weight:600;padding:3px 10px;border-radius:8px;background:rgba(74,222,128,0.12);color:#4ade80;">✅ Safe ≤50</span>
+          <span style="font-size:11px;font-weight:600;padding:3px 10px;border-radius:8px;background:rgba(251,191,36,0.12);color:#fbbf24;">⚠ Acceptable ≤100</span>
+          <span style="font-size:11px;font-weight:600;padding:3px 10px;border-radius:8px;background:rgba(249,115,22,0.12);color:#f97316;">🟠 Caution ≤150</span>
+          <span style="font-size:11px;font-weight:600;padding:3px 10px;border-radius:8px;background:rgba(239,68,68,0.12);color:#ef4444;">🔴 Avoid &gt;150</span>
+        </div>
+        <div class="sh-grid" id="shGrid"></div>
+        <p style="font-size:11px;color:rgba(255,255,255,0.25);margin-top:10px;line-height:1.5;">
+          ⓘ Hours are estimated using current AQI, wind speed, and typical traffic patterns. Actual conditions may vary.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 2: AQI Threshold Alerts -->
+<div class="eco-modal-overlay" id="aqiAlertsModal">
+  <div class="eco-modal">
+    <div class="eco-modal-head" style="border-color:rgba(251,191,36,0.15);">
+      <h2>🔔 Personalised AQI Threshold Alerts</h2>
+      <button class="eco-modal-close" onclick="closeToolModal('aqiAlerts')">✕</button>
+    </div>
+    <div class="eco-modal-body">
+      <div id="aqaLoading" style="text-align:center;padding:30px 0;"><span class="eco-spin"></span></div>
+      <div id="aqaContent" style="display:none;">
+        <!-- Live Status -->
+        <div id="aqaStatus" style="padding:14px 18px;border-radius:14px;margin-bottom:20px;border:1px solid rgba(255,255,255,0.07);text-align:center;">
+          <div id="aqaStatusText" style="font-size:15px;font-weight:800;"></div>
+          <div style="font-size:12px;color:rgba(255,255,255,0.35);margin-top:4px;" id="aqaStatusSub"></div>
+        </div>
+
+        <h4 style="font-size:12px;font-weight:700;color:rgba(255,255,255,0.5);text-transform:uppercase;letter-spacing:0.8px;margin:0 0 16px;">Set Your Alert Thresholds</h4>
+
+        <div class="aqa-row">
+          <div class="aqa-label">🟢 Good / Safe below AQI <span class="aqa-val" id="valGood">50</span></div>
+          <input type="range" class="aqa-slider" id="slGood" min="25" max="75" value="50"
+            oninput="document.getElementById('valGood').textContent=this.value">
+        </div>
+        <div class="aqa-row">
+          <div class="aqa-label">🟡 Moderate alert above AQI <span class="aqa-val" id="valMod" style="color:#fbbf24;">100</span></div>
+          <input type="range" class="aqa-slider" id="slMod" min="51" max="149" value="100"
+            oninput="document.getElementById('valMod').textContent=this.value" style="accent-color:#fbbf24;">
+        </div>
+        <div class="aqa-row">
+          <div class="aqa-label">🔴 Unhealthy alert above AQI <span class="aqa-val" id="valUnhealthy" style="color:#ef4444;">150</span></div>
+          <input type="range" class="aqa-slider" id="slUnhealthy" min="100" max="250" value="150"
+            oninput="document.getElementById('valUnhealthy').textContent=this.value" style="accent-color:#ef4444;">
+        </div>
+
+        <h4 style="font-size:12px;font-weight:700;color:rgba(255,255,255,0.5);text-transform:uppercase;letter-spacing:0.8px;margin:18px 0 12px;">Track Pollutants</h4>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:22px;">
+          <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:rgba(255,255,255,0.65);cursor:pointer;">
+            <input type="checkbox" id="chkPM25" checked style="accent-color:#00d9ff;width:16px;height:16px;"> PM2.5
+          </label>
+          <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:rgba(255,255,255,0.65);cursor:pointer;">
+            <input type="checkbox" id="chkNO2" style="accent-color:#fbbf24;width:16px;height:16px;"> NO₂
+          </label>
+          <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:rgba(255,255,255,0.65);cursor:pointer;">
+            <input type="checkbox" id="chkO3" style="accent-color:#a78bfa;width:16px;height:16px;"> O₃ (Ozone)
+          </label>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px;">
+          <div id="aqaPM25Card" style="padding:12px 16px;border-radius:12px;background:rgba(0,217,255,0.04);border:1px solid rgba(0,217,255,0.12);">
+            <div style="font-size:10px;color:rgba(255,255,255,0.35);font-weight:600;text-transform:uppercase;letter-spacing:0.8px;">Live PM2.5</div>
+            <div id="aqaLivePM25" style="font-size:22px;font-weight:800;color:#00d9ff;margin-top:3px;">—</div>
+            <div style="font-size:10px;color:rgba(255,255,255,0.25);margin-top:1px;">µg/m³ · WHO limit: 15</div>
+          </div>
+          <div style="padding:12px 16px;border-radius:12px;background:rgba(139,92,246,0.04);border:1px solid rgba(139,92,246,0.12);">
+            <div style="font-size:10px;color:rgba(255,255,255,0.35);font-weight:600;text-transform:uppercase;letter-spacing:0.8px;">Live AQI</div>
+            <div id="aqaLiveAQI" style="font-size:22px;font-weight:800;color:#a78bfa;margin-top:3px;">—</div>
+            <div style="font-size:10px;color:rgba(255,255,255,0.25);margin-top:1px;" id="aqaLiveCity"></div>
+          </div>
+        </div>
+
+        <button onclick="saveAqaSettings()" style="width:100%;padding:12px;border-radius:12px;background:linear-gradient(135deg,rgba(251,191,36,0.18),rgba(249,115,22,0.14));border:1px solid rgba(251,191,36,0.3);color:#fbbf24;font-size:14px;font-weight:700;cursor:pointer;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+          💾 Save Alert Preferences
+        </button>
+        <div id="aqaSaveMsg" style="display:none;text-align:center;margin-top:10px;font-size:13px;color:#4ade80;font-weight:600;">✅ Preferences saved!</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 3: Commute Route AQI Comparison -->
+<div class="eco-modal-overlay" id="commuteModal">
+  <div class="eco-modal">
+    <div class="eco-modal-head" style="border-color:rgba(139,92,246,0.15);">
+      <h2>🚗 Commute Route AQI Comparison</h2>
+      <button class="eco-modal-close" onclick="closeToolModal('commute')">✕</button>
+    </div>
+    <div class="eco-modal-body">
+      <p style="font-size:13px;color:rgba(255,255,255,0.45);margin:0 0 14px;line-height:1.6;">
+        Compare air quality across your commute cities to find the cleanest route.
+      </p>
+      <!-- City selector -->
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;align-items:center;">
+        <select id="ccCityA" style="padding:8px 12px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;font-size:13px;">
+          {% for c in ['New Delhi','Gurgaon','Noida','Ghaziabad','Mumbai','Pune','Bangalore','Chennai','Hyderabad','Kolkata','Jaipur','Lucknow','Chandigarh','Meerut','Bhopal','Indore','Patna','Kochi','Bhubaneswar','Ahmedabad'] %}
+          <option value="{{ c }}">{{ c }}</option>
+          {% endfor %}
+        </select>
+        <span style="color:rgba(255,255,255,0.3);font-size:16px;">↔</span>
+        <select id="ccCityB" style="padding:8px 12px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;font-size:13px;">
+          {% for c in ['Gurgaon','New Delhi','Noida','Ghaziabad','Mumbai','Pune','Bangalore','Chennai','Hyderabad','Kolkata','Jaipur','Lucknow','Chandigarh','Meerut','Bhopal','Indore','Patna','Kochi','Bhubaneswar','Ahmedabad'] %}
+          <option value="{{ c }}">{{ c }}</option>
+          {% endfor %}
+        </select>
+        <select id="ccCityC" style="padding:8px 12px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(139,92,246,0.2);color:#a78bfa;font-size:13px;">
+          <option value="">+ Add 3rd city</option>
+          {% for c in ['Noida','New Delhi','Gurgaon','Ghaziabad','Mumbai','Pune','Bangalore','Chennai','Hyderabad','Kolkata','Jaipur','Lucknow','Chandigarh','Meerut','Bhopal','Indore','Patna','Kochi','Bhubaneswar','Ahmedabad'] %}
+          <option value="{{ c }}">{{ c }}</option>
+          {% endfor %}
+        </select>
+        <button onclick="loadCommute()" style="padding:8px 18px;border-radius:10px;background:rgba(139,92,246,0.15);border:1px solid rgba(139,92,246,0.3);color:#a78bfa;font-size:13px;font-weight:700;cursor:pointer;transition:background 0.2s;" onmouseover="this.style.background='rgba(139,92,246,0.28)'" onmouseout="this.style.background='rgba(139,92,246,0.15)'">Compare</button>
+      </div>
+      <div id="ccLoading" style="text-align:center;padding:30px 0;display:none;"><span class="eco-spin"></span></div>
+      <div id="ccContent"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── MODAL OPEN/CLOSE ──────────────────────────────────────────────────────────
+const modalIds = { safeHours:'safeHoursModal', aqiAlerts:'aqiAlertsModal', commute:'commuteModal' };
+
+function openToolModal(key) {
+  document.getElementById(modalIds[key]).classList.add('active');
+  document.body.style.overflow = 'hidden';
+  if (key === 'safeHours') loadSafeHours();
+  if (key === 'aqiAlerts') loadAqiAlerts();
+  if (key === 'commute')   loadCommute();
+}
+function closeToolModal(key) {
+  document.getElementById(modalIds[key]).classList.remove('active');
+  document.body.style.overflow = '';
+}
+// close on backdrop click
+['safeHoursModal','aqiAlertsModal','commuteModal'].forEach(id => {
+  document.getElementById(id).addEventListener('click', function(e){
+    if (e.target === this) {
+      this.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+  });
+});
+
+// ── SAFE HOURS ────────────────────────────────────────────────────────────────
+function loadSafeHours() {
+  document.getElementById('shLoading').style.display='block';
+  document.getElementById('shContent').style.display='none';
+  const city = document.querySelector('select[name="city"]')?.value || 'New Delhi';
+  fetch(`/api/safe-hours?city=${encodeURIComponent(city)}`)
+    .then(r=>r.json()).then(data=>{
+      document.getElementById('shLoading').style.display='none';
+      document.getElementById('shContent').style.display='block';
+      document.getElementById('shBestWindow').textContent = data.best_window;
+      document.getElementById('shSafeCount').textContent  = data.safe_hour_count + ' hrs';
+
+      const grid = document.getElementById('shGrid');
+      grid.innerHTML = data.hours.map(h => {
+        const bg = h.color + '22';
+        return `<div class="sh-cell" style="background:${bg};border:1px solid ${h.color}33;" title="${h.safety} — AQI ${h.aqi}">
+          <div class="sh-hr">${h.label.slice(0,5)}</div>
+          <div class="sh-val" style="color:${h.color}">${h.aqi}</div>
+        </div>`;
+      }).join('');
+    }).catch(()=>{
+      document.getElementById('shLoading').innerHTML='<p style="color:#f87171;">Failed to load data.</p>';
+    });
+}
+
+// ── AQI ALERTS ────────────────────────────────────────────────────────────────
+function loadAqiAlerts() {
+  document.getElementById('aqaLoading').style.display='block';
+  document.getElementById('aqaContent').style.display='none';
+  fetch('/api/aqi-alerts/settings')
+    .then(r=>r.json()).then(d=>{
+      document.getElementById('aqaLoading').style.display='none';
+      document.getElementById('aqaContent').style.display='block';
+
+      // Apply saved prefs
+      document.getElementById('slGood').value      = d.threshold_good;
+      document.getElementById('valGood').textContent= d.threshold_good;
+      document.getElementById('slMod').value       = d.threshold_moderate;
+      document.getElementById('valMod').textContent = d.threshold_moderate;
+      document.getElementById('slUnhealthy').value = d.threshold_unhealthy;
+      document.getElementById('valUnhealthy').textContent = d.threshold_unhealthy;
+      document.getElementById('chkPM25').checked   = !!d.pollutant_pm25;
+      document.getElementById('chkNO2').checked    = !!d.pollutant_no2;
+      document.getElementById('chkO3').checked     = !!d.pollutant_o3;
+
+      // Live status
+      const sb = document.getElementById('aqaStatus');
+      sb.style.background = d.status_color + '15';
+      sb.style.borderColor = d.status_color + '40';
+      document.getElementById('aqaStatusText').style.color = d.status_color;
+      document.getElementById('aqaStatusText').textContent = d.status;
+      document.getElementById('aqaStatusSub').textContent  = `Live AQI: ${d.live_aqi} in ${d.city}`;
+
+      document.getElementById('aqaLivePM25').textContent = d.live_pm25 || '—';
+      document.getElementById('aqaLiveAQI').textContent  = d.live_aqi  || '—';
+      document.getElementById('aqaLiveCity').textContent = d.city;
+    }).catch(()=>{
+      document.getElementById('aqaLoading').innerHTML='<p style="color:#f87171;">Failed to load data.</p>';
+    });
+}
+
+function saveAqaSettings() {
+  const payload = {
+    threshold_good:      parseInt(document.getElementById('slGood').value),
+    threshold_moderate:  parseInt(document.getElementById('slMod').value),
+    threshold_unhealthy: parseInt(document.getElementById('slUnhealthy').value),
+    pollutant_pm25:      document.getElementById('chkPM25').checked,
+    pollutant_no2:       document.getElementById('chkNO2').checked,
+    pollutant_o3:        document.getElementById('chkO3').checked,
+    alert_email: true, alert_push: true,
+  };
+  fetch('/api/aqi-alerts/settings', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+  }).then(r=>r.json()).then(()=>{
+    const msg = document.getElementById('aqaSaveMsg');
+    msg.style.display='block';
+    setTimeout(()=>msg.style.display='none', 2500);
+  });
+}
+
+// ── COMMUTE COMPARE ───────────────────────────────────────────────────────────
+function loadCommute() {
+  const a = document.getElementById('ccCityA').value;
+  const b = document.getElementById('ccCityB').value;
+  const c = document.getElementById('ccCityC').value;
+  const cities = [a, b, c].filter(Boolean).join(',');
+
+  document.getElementById('ccLoading').style.display='block';
+  document.getElementById('ccContent').innerHTML='';
+  fetch(`/api/commute-compare?cities=${encodeURIComponent(cities)}`)
+    .then(r=>r.json()).then(data=>{
+      document.getElementById('ccLoading').style.display='none';
+      const best = data.best_city;
+      let html = '';
+      if (best) {
+        html += `<div style="margin-bottom:14px;padding:10px 16px;border-radius:12px;background:rgba(74,222,128,0.06);border:1px solid rgba(74,222,128,0.2);font-size:13px;font-weight:600;color:#4ade80;">
+          🏆 Best air quality: <strong>${best}</strong> — recommended route
+        </div>`;
+      }
+      data.routes.forEach(r => {
+        const isBest = r.city === best;
+        const aqi    = r.aqi ?? '—';
+        const col    = r.aqi==null ? '#888' : r.aqi<=50 ? '#4ade80' : r.aqi<=100 ? '#fbbf24' : r.aqi<=150 ? '#f97316' : '#ef4444';
+        html += `<div class="cc-card ${isBest?'best-route':''}">
+          <div>
+            <div class="cc-city">${isBest?'🏆 ':''}${r.city}</div>
+            <div class="cc-rec" style="color:${r.rec_color||'#888'}">${r.recommendation||r.error||'—'}</div>
+            ${r.pm25!=null?`<div style="font-size:11px;color:rgba(255,255,255,0.3);margin-top:3px;">PM2.5: ${r.pm25} µg/m³ · Wind: ${r.wind} m/s</div>`:''}
+          </div>
+          <div style="text-align:right;">
+            <div class="cc-aqi" style="color:${col}">${aqi}</div>
+            <div style="font-size:10px;color:rgba(255,255,255,0.3);font-weight:600;">AQI</div>
+          </div>
+        </div>`;
+      });
+      document.getElementById('ccContent').innerHTML = html;
+    }).catch(()=>{
+      document.getElementById('ccLoading').style.display='none';
+      document.getElementById('ccContent').innerHTML='<p style="color:#f87171;text-align:center;">Failed to load commute data.</p>';
+    });
+}
+</script>
+
+</body>
+</html>

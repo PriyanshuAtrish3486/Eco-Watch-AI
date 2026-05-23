@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>EcoWatch – Compare Cities</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      background: #04070d;
+      color: #fff;
+    }
+
+    /* ── NAV ─────────────────────────────────────────── */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 999;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 32px;
+      background: rgba(4,7,13,0.88);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(139,92,246,0.12);
+    }
+    .nav-logo { font-size: 18px; font-weight: 800; color: #00d9ff; text-decoration: none; }
+    .nav-right { display: flex; align-items: center; gap: 8px; }
+    .nav-btn {
+      padding: 7px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; text-decoration: none;
+      transition: background 0.2s;
+    }
+    .nav-btn.dash  { background: rgba(0,217,255,0.08); border: 1px solid rgba(0,217,255,0.2); color: #00d9ff; }
+    .nav-btn.dash:hover  { background: rgba(0,217,255,0.16); }
+    .nav-btn.logout { background: rgba(255,80,80,0.1); border: 1px solid rgba(255,80,80,0.2); color: #ff8a8a; }
+    .nav-btn.logout:hover { background: rgba(255,80,80,0.2); }
+
+    /* ── PAGE LAYOUT ─────────────────────────────────── */
+    main { max-width: 1300px; margin: 0 auto; padding: 90px 24px 60px; }
+
+    .page-header { margin-bottom: 32px; }
+    .page-header h1 {
+      font-size: 28px; font-weight: 800;
+      background: linear-gradient(135deg, #a78bfa, #00d9ff);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+    }
+    .page-header p { color: rgba(255,255,255,0.4); font-size: 14px; }
+
+    /* ── CITY SELECTOR FORM ──────────────────────────── */
+    .selector-card {
+      background: rgba(139,92,246,0.05);
+      border: 1px solid rgba(139,92,246,0.18);
+      border-radius: 20px;
+      padding: 28px 30px;
+      margin-bottom: 36px;
+    }
+    .selector-card h2 {
+      font-size: 14px; font-weight: 700;
+      color: rgba(255,255,255,0.65);
+      margin-bottom: 18px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .selector-row {
+      display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap;
+    }
+    .selector-group { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 160px; }
+    .selector-group label {
+      font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.35);
+      letter-spacing: 0.8px; text-transform: uppercase;
+    }
+    .selector-group select {
+      padding: 11px 14px; border-radius: 11px;
+      border: 1px solid rgba(139,92,246,0.2);
+      background: rgba(139,92,246,0.06);
+      color: #fff; font-size: 14px; font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border 0.2s, background 0.2s;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7' viewBox='0 0 12 7'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23a78bfa' stroke-width='1.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 36px;
+    }
+    .selector-group select option { background: #0d1120; }
+    .selector-group select:focus {
+      border-color: #a78bfa;
+      background-color: rgba(139,92,246,0.1);
+      box-shadow: 0 0 0 3px rgba(139,92,246,0.1);
+    }
+    .compare-btn {
+      padding: 12px 28px; border-radius: 12px; border: none;
+      background: linear-gradient(135deg, #a78bfa, #7c3aed);
+      color: #fff; font-size: 14px; font-weight: 700;
+      font-family: 'Inter', sans-serif; cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s;
+      box-shadow: 0 4px 16px rgba(139,92,246,0.3);
+      white-space: nowrap;
+      align-self: flex-end;
+    }
+    .compare-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+
+    /* ── EMPTY STATE ─────────────────────────────────── */
+    .empty-state {
+      text-align: center; padding: 72px 24px;
+      color: rgba(255,255,255,0.25);
+    }
+    .empty-state .icon { font-size: 52px; margin-bottom: 16px; }
+    .empty-state p { font-size: 15px; }
+
+    /* ── SPLIT CARDS ─────────────────────────────────── */
+    .split-grid {
+      display: grid;
+      gap: 20px;
+      margin-bottom: 32px;
+    }
+    .split-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .split-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+    @media (max-width: 900px) {
+      .split-grid.cols-2,
+      .split-grid.cols-3 { grid-template-columns: 1fr; }
+    }
+
+    .city-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px;
+      overflow: hidden;
+      display: flex; flex-direction: column;
+      transition: border-color 0.2s;
+    }
+    .city-card:hover { border-color: rgba(139,92,246,0.25); }
+
+    /* coloured top strip per AQI category */
+    .city-card-header {
+      padding: 20px 22px 18px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .city-card-header .city-name {
+      font-size: 18px; font-weight: 800; margin-bottom: 8px;
+    }
+    .aqi-row {
+      display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px;
+    }
+    .aqi-number {
+      font-size: 48px; font-weight: 800; line-height: 1;
+    }
+    .aqi-label { font-size: 13px; font-weight: 600; opacity: 0.7; }
+    .aqi-category-badge {
+      display: inline-block;
+      padding: 3px 12px; border-radius: 20px;
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+      margin-bottom: 12px;
+    }
+
+    /* AQI bar */
+    .aqi-bar-track {
+      height: 6px; border-radius: 3px;
+      background: rgba(255,255,255,0.07); overflow: hidden;
+    }
+    .aqi-bar-fill {
+      height: 100%; border-radius: 3px;
+      transition: width 0.8s cubic-bezier(.4,0,.2,1);
+    }
+
+    /* metric rows */
+    .metrics-section { padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+    .metric-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; border-radius: 10px;
+      background: rgba(255,255,255,0.025);
+      border: 1px solid rgba(255,255,255,0.05);
+      transition: background 0.15s;
+    }
+    .metric-row.winner {
+      background: rgba(139,92,246,0.08);
+      border-color: rgba(139,92,246,0.22);
+    }
+    .metric-row .m-label {
+      font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.45);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .metric-row .m-value {
+      font-size: 14px; font-weight: 700; color: #fff;
+    }
+    .metric-row.winner .m-value { color: #a78bfa; }
+    .winner-crown { font-size: 11px; }
+
+    /* pollutants grid */
+    .pollutants-section {
+      padding: 14px 22px 20px;
+      border-top: 1px solid rgba(255,255,255,0.05);
+    }
+    .pollutants-section h4 {
+      font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.3);
+      text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 12px;
+    }
+    .pollutant-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .p-chip {
+      padding: 5px 11px; border-radius: 8px;
+      font-size: 12px; font-weight: 600;
+      background: rgba(0,217,255,0.05);
+      border: 1px solid rgba(0,217,255,0.12);
+      color: rgba(255,255,255,0.6);
+      display: flex; align-items: center; gap: 5px;
+    }
+    .p-chip .p-name { color: rgba(0,217,255,0.7); font-size: 10px; font-weight: 700; }
+    .p-chip.worst {
+      background: rgba(239,68,68,0.07);
+      border-color: rgba(239,68,68,0.2);
+    }
+    .p-chip.best {
+      background: rgba(74,222,128,0.07);
+      border-color: rgba(74,222,128,0.2);
+    }
+
+    /* ── VERDICT ROW ─────────────────────────────────── */
+    .verdict-row {
+      background: rgba(139,92,246,0.06);
+      border: 1px solid rgba(139,92,246,0.18);
+      border-radius: 18px;
+      padding: 24px 28px;
+      margin-bottom: 32px;
+    }
+    .verdict-row h2 {
+      font-size: 14px; font-weight: 700; color: rgba(255,255,255,0.55);
+      margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+    }
+    .verdict-metrics {
+      display: flex; flex-wrap: wrap; gap: 12px;
+    }
+    .verdict-chip {
+      padding: 8px 16px; border-radius: 30px;
+      font-size: 13px; font-weight: 600;
+      background: rgba(139,92,246,0.1);
+      border: 1px solid rgba(139,92,246,0.25);
+      color: #c4b5fd;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .verdict-chip .vc-metric { color: rgba(255,255,255,0.4); font-size: 11px; }
+
+    /* ── RADAR CHART ─────────────────────────────────── */
+    .chart-section {
+      background: rgba(255,255,255,0.025);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 20px;
+      padding: 28px;
+      margin-bottom: 32px;
+    }
+    .chart-section h2 {
+      font-size: 14px; font-weight: 700; color: rgba(255,255,255,0.6);
+      margin-bottom: 22px; display: flex; align-items: center; gap: 8px;
+    }
+    .chart-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+    @media (max-width: 700px) { .chart-row { grid-template-columns: 1fr; } }
+    .chart-wrap { position: relative; max-height: 320px; }
+
+    /* ── AQI CATEGORY COLOURS ────────────────────────── */
+    .cat-good         { color: #4ade80; }
+    .cat-moderate     { color: #fbbf24; }
+    .cat-sensitive    { color: #f97316; }
+    .cat-unhealthy    { color: #ef4444; }
+    .cat-very-unhealthy { color: #a855f7; }
+    .cat-hazardous    { color: #9f1239; }
+
+    .badge-good         { background: rgba(74,222,128,0.12);  border: 1px solid rgba(74,222,128,0.3);  color: #4ade80; }
+    .badge-moderate     { background: rgba(251,191,36,0.12);  border: 1px solid rgba(251,191,36,0.3);  color: #fbbf24; }
+    .badge-sensitive    { background: rgba(249,115,22,0.12);  border: 1px solid rgba(249,115,22,0.3);  color: #f97316; }
+    .badge-unhealthy    { background: rgba(239,68,68,0.12);   border: 1px solid rgba(239,68,68,0.3);   color: #ef4444; }
+    .badge-very-unhealthy { background: rgba(168,85,247,0.12); border: 1px solid rgba(168,85,247,0.3); color: #a855f7; }
+    .badge-hazardous    { background: rgba(159,18,57,0.15);   border: 1px solid rgba(159,18,57,0.3);   color: #fb7185; }
+
+    .bar-good         { background: #4ade80; }
+    .bar-moderate     { background: #fbbf24; }
+    .bar-sensitive    { background: #f97316; }
+    .bar-unhealthy    { background: #ef4444; }
+    .bar-very-unhealthy { background: #a855f7; }
+    .bar-hazardous    { background: #9f1239; }
+  </style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <a class="nav-logo" href="/">🌿 EcoWatch</a>
+  <div class="nav-right">
+    <span style="color:rgba(255,255,255,0.4);font-size:13px;margin-right:4px;">👤 {{ user_name }}</span>
+    <a href="/"       class="nav-btn dash">← Dashboard</a>
+    <a href="/logout" class="nav-btn logout">Logout</a>
+  </div>
+</nav>
+
+<main>
+
+  <!-- PAGE HEADER -->
+  <div class="page-header">
+    <h1>⚖️ City Comparison Mode</h1>
+    <p>Select 2–3 cities to compare AQI, weather, and pollutants side by side</p>
+  </div>
+
+  <!-- CITY SELECTOR -->
+  <div class="selector-card">
+    <h2>🏙️ Choose Cities to Compare</h2>
+    <form method="POST" action="/compare">
+      <div class="selector-row">
+        <div class="selector-group">
+          <label>City 1 *</label>
+          <select name="cities">
+            <option value="">— Select city —</option>
+            {% for c in all_cities %}
+              <option value="{{ c }}" {% if selected|length > 0 and selected[0] == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="selector-group">
+          <label>City 2 *</label>
+          <select name="cities">
+            <option value="">— Select city —</option>
+            {% for c in all_cities %}
+              <option value="{{ c }}" {% if selected|length > 1 and selected[1] == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="selector-group">
+          <label>City 3 <span style="color:rgba(255,255,255,0.2);font-weight:400;">(optional)</span></label>
+          <select name="cities">
+            <option value="">— None —</option>
+            {% for c in all_cities %}
+              <option value="{{ c }}" {% if selected|length > 2 and selected[2] == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="compare-btn">Compare →</button>
+      </div>
+    </form>
+  </div>
+
+  {% if cities_data|length >= 2 %}
+
+  <!-- SPLIT VIEW CARDS -->
+  <div class="split-grid cols-{{ cities_data|length }}">
+    {% for city in cities_data %}
+    <div class="city-card">
+
+      <!-- HEADER: city name + AQI dial -->
+      <div class="city-card-header">
+        <div class="city-name">{{ city.name }}</div>
+        <div class="aqi-row">
+          <span class="aqi-number cat-{{ city.cat_color }}">{{ city.aqi }}</span>
+          <span class="aqi-label">AQI</span>
+        </div>
+        <span class="aqi-category-badge badge-{{ city.cat_color }}">{{ city.category }}</span>
+        <div class="aqi-bar-track">
+          <div class="aqi-bar-fill bar-{{ city.cat_color }}"
+               style="width: {{ [city.aqi / 3, 100]|min }}%"></div>
+        </div>
+      </div>
+
+      <!-- CORE METRICS -->
+      <div class="metrics-section">
+        {% set is_best_aqi  = (best.aqi == city.name) %}
+        {% set is_best_temp = (best.temperature == city.name) %}
+        {% set is_best_hum  = (best.humidity == city.name) %}
+        {% set is_best_wind = (best.wind_speed == city.name) %}
+
+        <div class="metric-row {% if is_best_aqi %}winner{% endif %}">
+          <span class="m-label">🌫 AQI {% if is_best_aqi %}<span class="winner-crown">👑 Best</span>{% endif %}</span>
+          <span class="m-value">{{ city.aqi }}</span>
+        </div>
+        <div class="metric-row {% if is_best_temp %}winner{% endif %}">
+          <span class="m-label">🌡 Temperature {% if is_best_temp %}<span class="winner-crown">👑 Lowest</span>{% endif %}</span>
+          <span class="m-value">{{ city.temperature }}°C</span>
+        </div>
+        <div class="metric-row {% if is_best_hum %}winner{% endif %}">
+          <span class="m-label">💧 Humidity {% if is_best_hum %}<span class="winner-crown">👑 Lowest</span>{% endif %}</span>
+          <span class="m-value">{{ city.humidity }}%</span>
+        </div>
+        <div class="metric-row">
+          <span class="m-label">💨 Wind Speed</span>
+          <span class="m-value">{{ city.wind_speed }} m/s</span>
+        </div>
+      </div>
+
+      <!-- POLLUTANT CHIPS -->
+      <div class="pollutants-section">
+        <h4>🧪 Pollutants (µg/m³)</h4>
+        <div class="pollutant-chips">
+          <div class="p-chip {% if best.get('pm25') == city.name %}best{% endif %}">
+            <span class="p-name">PM2.5</span>{{ city.pm25 }}
+          </div>
+          <div class="p-chip {% if best.get('pm10') == city.name %}best{% endif %}">
+            <span class="p-name">PM10</span>{{ city.pm10 }}
+          </div>
+          <div class="p-chip {% if best.get('no2') == city.name %}best{% endif %}">
+            <span class="p-name">NO₂</span>{{ city.no2 }}
+          </div>
+          <div class="p-chip {% if best.get('co') == city.name %}best{% endif %}">
+            <span class="p-name">CO</span>{{ city.co }}
+          </div>
+          <div class="p-chip {% if best.get('o3') == city.name %}best{% endif %}">
+            <span class="p-name">O₃</span>{{ city.o3 }}
+          </div>
+          <div class="p-chip {% if best.get('so2') == city.name %}best{% endif %}">
+            <span class="p-name">SO₂</span>{{ city.so2 }}
+          </div>
+        </div>
+      </div>
+
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- VERDICT ROW -->
+  {% if best %}
+  <div class="verdict-row">
+    <h2>🏆 Best City Per Category</h2>
+    <div class="verdict-metrics">
+      {% for metric, city_name in best.items() %}
+        {% set label_map = {
+          'aqi': '🌫 AQI',
+          'pm25': '🫁 PM2.5',
+          'pm10': '🪨 PM10',
+          'no2': '🟤 NO₂',
+          'co': '💨 CO',
+          'o3': '🔵 O₃',
+          'so2': '🟡 SO₂',
+          'temperature': '🌡 Temperature',
+          'humidity': '💧 Humidity'
+        } %}
+        <div class="verdict-chip">
+          {{ label_map.get(metric, metric) }}
+          <strong>{{ city_name }}</strong>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- CHARTS -->
+  <div class="chart-section">
+    <h2>📊 Visual Comparison</h2>
+    <div class="chart-row">
+      <div class="chart-wrap">
+        <canvas id="radarChart"></canvas>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="barChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  {% else %}
+  <!-- EMPTY STATE -->
+  <div class="empty-state">
+    <div class="icon">🏙️</div>
+    <p>Select at least 2 cities above and click <strong>Compare →</strong> to see the split view</p>
+  </div>
+  {% endif %}
+
+</main>
+
+<script>
+{% if cities_data|length >= 2 %}
+const cities = {{ cities_json | safe }};
+
+const PALETTE = ['#a78bfa', '#00d9ff', '#4ade80', '#fbbf24'];
+
+// ── RADAR: AQI + Pollutants normalised 0-100 ───────────────────────────────
+(function() {
+  const labels = ['AQI', 'PM2.5', 'PM10', 'NO₂', 'CO', 'O₃', 'SO₂'];
+  const maxVals = [300, 250, 430, 200, 10000, 180, 500]; // rough WHO/IND ceilings for normalisation
+
+  const datasets = cities.map((city, i) => {
+    const raw = [city.aqi, city.pm25, city.pm10, city.no2, city.co, city.o3, city.so2];
+    const normalised = raw.map((v, idx) => Math.min(100, Math.round((v / maxVals[idx]) * 100)));
+    return {
+      label: city.name,
+      data: normalised,
+      borderColor: PALETTE[i],
+      backgroundColor: PALETTE[i] + '22',
+      pointBackgroundColor: PALETTE[i],
+      pointRadius: 4,
+      borderWidth: 2,
+    };
+  });
+
+  new Chart(document.getElementById('radarChart'), {
+    type: 'radar',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: { labels: { color: 'rgba(255,255,255,0.6)', font: { size: 12, family: 'Inter' } } },
+        title: {
+          display: true, text: 'Pollution Profile (normalised 0–100)',
+          color: 'rgba(255,255,255,0.5)', font: { size: 12, family: 'Inter' }
+        },
+      },
+      scales: {
+        r: {
+          min: 0, max: 100,
+          grid:       { color: 'rgba(255,255,255,0.07)' },
+          angleLines: { color: 'rgba(255,255,255,0.07)' },
+          ticks:      { color: 'rgba(255,255,255,0.3)', backdropColor: 'transparent', font: { size: 10 } },
+          pointLabels:{ color: 'rgba(255,255,255,0.5)', font: { size: 11, family: 'Inter', weight: '600' } },
+        }
+      }
+    }
+  });
+})();
+
+// ── BAR: AQI + Temperature + Humidity side by side ─────────────────────────
+(function() {
+  const metrics   = ['AQI', 'Temperature (°C)', 'Humidity (%)'];
+  const getValue  = (city, m) => m === 'AQI' ? city.aqi : m.startsWith('Temp') ? city.temperature : city.humidity;
+
+  const datasets = cities.map((city, i) => ({
+    label: city.name,
+    data: metrics.map(m => getValue(city, m)),
+    backgroundColor: PALETTE[i] + 'bb',
+    borderColor: PALETTE[i],
+    borderWidth: 1.5,
+    borderRadius: 6,
+  }));
+
+  new Chart(document.getElementById('barChart'), {
+    type: 'bar',
+    data: { labels: metrics, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: { labels: { color: 'rgba(255,255,255,0.6)', font: { size: 12, family: 'Inter' } } },
+        title: {
+          display: true, text: 'Key Metrics Comparison',
+          color: 'rgba(255,255,255,0.5)', font: { size: 12, family: 'Inter' }
+        },
+      },
+      scales: {
+        x: { ticks: { color: 'rgba(255,255,255,0.5)', font: { size: 11 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+        y: { ticks: { color: 'rgba(255,255,255,0.4)', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } }
+      }
+    }
+  });
+})();
+
+{% endif %}
+</script>
+
+</body>
+</html>

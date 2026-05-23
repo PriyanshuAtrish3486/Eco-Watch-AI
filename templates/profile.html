@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>EcoWatch – My Profile</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      background: #04070d;
+      color: #fff;
+      padding: 0;
+    }
+
+    /* NAV */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 999;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 32px;
+      background: rgba(4,7,13,0.85);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(0,217,255,0.1);
+    }
+    .nav-logo { font-size: 18px; font-weight: 800; color: #00d9ff; text-decoration: none; }
+    .nav-links { display: flex; gap: 8px; align-items: center; }
+    .nav-links a {
+      padding: 7px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; text-decoration: none;
+      transition: background 0.2s;
+    }
+    .nav-links a.home { color: rgba(255,255,255,0.6); }
+    .nav-links a.home:hover { background: rgba(255,255,255,0.06); color: #fff; }
+    .nav-links a.logout {
+      background: rgba(255,80,80,0.1);
+      border: 1px solid rgba(255,80,80,0.2);
+      color: #ff8a8a;
+    }
+    .nav-links a.logout:hover { background: rgba(255,80,80,0.2); }
+
+    /* MAIN */
+    main {
+      max-width: 700px;
+      margin: 0 auto;
+      padding: 110px 24px 60px;
+    }
+
+    /* AVATAR HEADER */
+    .profile-header {
+      display: flex; align-items: center; gap: 22px;
+      margin-bottom: 36px;
+      padding: 28px 30px;
+      background: rgba(0,217,255,0.04);
+      border: 1px solid rgba(0,217,255,0.12);
+      border-radius: 20px;
+    }
+    .avatar {
+      width: 72px; height: 72px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #00d9ff, #0ea5e9);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; font-weight: 800; color: #04070d;
+      flex-shrink: 0;
+    }
+    .profile-header h2 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+    .profile-header p { color: rgba(0,217,255,0.7); font-size: 13.5px; }
+    .profile-header .badge {
+      margin-top: 8px;
+      display: inline-block;
+      padding: 3px 12px;
+      border-radius: 20px;
+      background: rgba(0,217,255,0.1);
+      border: 1px solid rgba(0,217,255,0.2);
+      color: #00d9ff;
+      font-size: 12px; font-weight: 600;
+    }
+
+    /* FORM CARD */
+    .card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px;
+      padding: 32px;
+      margin-bottom: 24px;
+    }
+    .card h3 {
+      font-size: 15px; font-weight: 700;
+      color: rgba(255,255,255,0.8);
+      margin-bottom: 22px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .flash-messages { margin-bottom: 20px; }
+    .flash { padding: 11px 15px; border-radius: 10px; font-size: 13.5px; margin-bottom: 8px; font-weight: 500; }
+    .flash.error   { background: rgba(255,80,80,0.12);  color: #ff8a8a; border: 1px solid rgba(255,80,80,0.25); }
+    .flash.success { background: rgba(0,217,255,0.1);   color: #67e8f9; border: 1px solid rgba(0,217,255,0.25); }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .form-grid .full { grid-column: 1 / -1; }
+
+    label {
+      display: block;
+      color: rgba(255,255,255,0.45);
+      font-size: 11px; font-weight: 600;
+      letter-spacing: 0.8px; text-transform: uppercase;
+      margin-bottom: 7px;
+    }
+    input, select {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 11px;
+      border: 1px solid rgba(0,217,255,0.12);
+      background: rgba(0,217,255,0.03);
+      color: #fff;
+      font-size: 14px; font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border 0.2s, background 0.2s, box-shadow 0.2s;
+    }
+    select option { background: #0d1f2d; }
+    input::placeholder { color: rgba(255,255,255,0.18); }
+    input:focus, select:focus {
+      border-color: #00d9ff;
+      background: rgba(0,217,255,0.06);
+      box-shadow: 0 0 0 3px rgba(0,217,255,0.08);
+    }
+    .hint { font-size: 11px; color: rgba(255,255,255,0.22); margin-top: 5px; }
+
+    .section-divider {
+      border: none; border-top: 1px solid rgba(255,255,255,0.06);
+      margin: 26px 0;
+    }
+
+    .btn {
+      padding: 12px 28px;
+      border-radius: 12px; border: none;
+      background: linear-gradient(135deg, #00d9ff, #0ea5e9);
+      color: #04070d; font-size: 14px; font-weight: 700;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+      box-shadow: 0 4px 16px rgba(0,217,255,0.25);
+    }
+    .btn:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .health-conditions-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 4px;
+    }
+    .condition-checkbox {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 16px;
+      border-radius: 13px;
+      border: 1px solid rgba(0,217,255,0.1);
+      background: rgba(0,217,255,0.02);
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      user-select: none;
+    }
+    .condition-checkbox:hover {
+      border-color: rgba(0,217,255,0.25);
+      background: rgba(0,217,255,0.05);
+    }
+    .condition-checkbox input[type="checkbox"] {
+      width: 17px; height: 17px;
+      accent-color: #00d9ff;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .condition-checkbox.checked {
+      border-color: rgba(0,217,255,0.35);
+      background: rgba(0,217,255,0.07);
+    }
+    .condition-icon { font-size: 20px; line-height: 1; }
+    .condition-label { font-size: 13.5px; font-weight: 600; color: rgba(255,255,255,0.85); }
+    .condition-desc  { font-size: 11px; color: rgba(255,255,255,0.3); margin-top: 1px; }
+    .health-note {
+      margin-top: 16px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: rgba(0,217,255,0.04);
+      border: 1px solid rgba(0,217,255,0.1);
+      font-size: 12px;
+      color: rgba(255,255,255,0.35);
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/">🌿 EcoWatch</a>
+  <div class="nav-links">
+    <a href="/" class="home">← Dashboard</a>
+    <a href="/logout" class="logout">Logout</a>
+  </div>
+</nav>
+
+<main>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-messages">
+        {% for category, message in messages %}
+          <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <!-- PROFILE HEADER -->
+  <div class="profile-header">
+    <div class="avatar">{{ user.name[0].upper() }}</div>
+    <div>
+      <h2>{{ user.name }}</h2>
+      <p>{{ user.email }}</p>
+      <span class="badge">📍 {{ user.preferred_city or 'Not set' }}</span>
+    </div>
+  </div>
+
+  <!-- EDIT FORM -->
+  <form method="POST" action="/profile" id="profileForm">
+    <div class="card">
+      <h3>👤 Personal Information</h3>
+      <div class="form-grid">
+        <div>
+          <label for="name">Full Name</label>
+          <input type="text" id="name" name="name" value="{{ user.name }}" required />
+        </div>
+        <div>
+          <label for="phone">Phone Number</label>
+          <input type="tel" id="phone" name="phone" value="{{ user.phone or '' }}" placeholder="+91 98765 43210" />
+        </div>
+        <div class="full">
+          <label for="email_display">Email Address</label>
+          <input type="email" value="{{ user.email }}" disabled style="opacity:0.4;cursor:not-allowed;" />
+          <p class="hint">Email cannot be changed</p>
+        </div>
+        <div class="full">
+          <label for="preferred_city">Preferred City</label>
+          <select id="preferred_city" name="preferred_city">
+            {% for city in cities %}
+              <option value="{{ city }}" {% if city == user.preferred_city %}selected{% endif %}>{{ city }}</option>
+            {% endfor %}
+          </select>
+          <p class="hint">Dashboard will default to this city on login</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🏥 Health Profile <span style="font-size:12px;color:rgba(255,255,255,0.3);font-weight:400;">(used for personalized dashboard alerts)</span></h3>
+      {% set selected_conditions = (user.health_conditions or '').split(',') %}
+      <div class="health-conditions-grid">
+
+        <label class="condition-checkbox {% if 'asthma' in selected_conditions %}checked{% endif %}"
+               id="lbl-asthma" onclick="toggleCondition('asthma')">
+          <input type="checkbox" name="health_conditions" value="asthma" form="profileForm"
+                 {% if 'asthma' in selected_conditions %}checked{% endif %} />
+          <span class="condition-icon">🫁</span>
+          <div>
+            <div class="condition-label">Asthma</div>
+            <div class="condition-desc">Respiratory sensitivity to PM2.5, O₃, SO₂</div>
+          </div>
+        </label>
+
+        <label class="condition-checkbox {% if 'heart_disease' in selected_conditions %}checked{% endif %}"
+               id="lbl-heart_disease" onclick="toggleCondition('heart_disease')">
+          <input type="checkbox" name="health_conditions" value="heart_disease" form="profileForm"
+                 {% if 'heart_disease' in selected_conditions %}checked{% endif %} />
+          <span class="condition-icon">❤️</span>
+          <div>
+            <div class="condition-label">Heart Disease</div>
+            <div class="condition-desc">Cardiovascular risk from NO₂, CO, PM2.5</div>
+          </div>
+        </label>
+
+        <label class="condition-checkbox {% if 'elderly' in selected_conditions %}checked{% endif %}"
+               id="lbl-elderly" onclick="toggleCondition('elderly')">
+          <input type="checkbox" name="health_conditions" value="elderly" form="profileForm"
+                 {% if 'elderly' in selected_conditions %}checked{% endif %} />
+          <span class="condition-icon">👴</span>
+          <div>
+            <div class="condition-label">Elderly (65+)</div>
+            <div class="condition-desc">Heat & particulate sensitivity for seniors</div>
+          </div>
+        </label>
+
+        <label class="condition-checkbox {% if 'pregnant' in selected_conditions %}checked{% endif %}"
+               id="lbl-pregnant" onclick="toggleCondition('pregnant')">
+          <input type="checkbox" name="health_conditions" value="pregnant" form="profileForm"
+                 {% if 'pregnant' in selected_conditions %}checked{% endif %} />
+          <span class="condition-icon">🤰</span>
+          <div>
+            <div class="condition-label">Pregnant</div>
+            <div class="condition-desc">Maternal & fetal risk from PM2.5, NO₂, O₃</div>
+          </div>
+        </label>
+
+      </div>
+      <p class="health-note">🔒 Your health data is private and only used to personalise alerts on your dashboard. Select all conditions that apply.</p>
+    </div>
+
+    <div class="card">
+      <h3>🔒 Change Password <span style="font-size:12px;color:rgba(255,255,255,0.3);font-weight:400;">(leave blank to keep current)</span></h3>
+      <div class="form-grid">
+        <div>
+          <label for="new_password">New Password</label>
+          <input type="password" id="new_password" name="new_password" placeholder="••••••••" />
+          <p class="hint">At least 6 characters</p>
+        </div>
+        <div>
+          <label for="confirm_password">Confirm Password</label>
+          <input type="password" id="confirm_password" name="confirm_password" placeholder="••••••••" />
+        </div>
+      </div>
+    </div>
+
+    <button type="submit" class="btn">Save Changes →</button>
+  </form>
+
+</main>
+<script>
+function toggleCondition(id) {
+  const lbl = document.getElementById('lbl-' + id);
+  const cb  = lbl.querySelector('input[type="checkbox"]');
+  // The click already toggles the checkbox; sync the visual class
+  setTimeout(() => {
+    lbl.classList.toggle('checked', cb.checked);
+  }, 0);
+}
+</script>
+</body>
+</html>
